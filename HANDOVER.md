@@ -40,7 +40,13 @@ custom connector called **Phone**. It's for times he can't get to his PC. On top
 
 ## Phone tools (connector "Phone")
 `phone_status`, `get_screen`, `screenshot`, `tap_element`, `tap`, `swipe`, `scroll`, `type_text`, `press_key`,
-`open_app`, `list_apps`, `open_url`, `wait` and `recent_events`. They appear as `mcp__phone__<name>`; if one is
+`open_app`, `list_apps`, `open_url`, `wait`, `recent_events`, **`run_steps`** and **`wait_for`** (added 1 Dec,
+ideas from github.com/wangzan101/Mika's `phone_run` / `phone_wait`).
+- **`run_steps`**: several actions in one call (open_app, tap by text/id_name, type into a field, scroll, key,
+  wait_for, pause…). Each target is found again on the current screen by text (exact, then starts-with, then
+  contains), it waits up to 4 s for a missing target, lets the screen settle after each action, stops at the first
+  failure (unless the step is `optional`) and returns the screen. Prefer it whenever the next steps are known.
+- **`wait_for`**: wait for text to appear/disappear, or for the screen to settle, then return the screen. They appear as `mcp__phone__<name>`; if one is
 deferred, load it with ToolSearch.
 - **"Check recent events" means the Phone connector's `recent_events` tool, not the calendar.** It returns an
   in-memory log of key presses (key code and scan code), window changes, and the Essential Key feature's
@@ -101,6 +107,10 @@ Claude (screen time), Firefox (around 40 open tabs) and Spotify. If battery ever
 WebSocket ping (every 20 s, `BridgeService`) is the knob to turn.
 
 ## Plans
+- From the Mika review (1 Dec): next candidates are direct phone-data reading (notifications, SMS, calendar,
+  contacts, call log, device status), scroll-until-found / read-a-long-list helpers, and "look at this" (share a
+  screenshot into Claude). Rejected: Mika's background virtual screen (needs wireless debugging = Wi-Fi; user is
+  on 4G at work) and remote PIN unlock (stores the PIN).
 - **Reminder on 9 Dec 2026, 18:12**, in the original chat: ask how the key has been day to day, fill in the
   "Day-to-day notes" section of `BRIEF.md`, then help draft an email to Nothing linking the brief and repo.
   The user is happy for Nothing to use the idea and code freely. Nothing has said Nothing OS 5.1 will add

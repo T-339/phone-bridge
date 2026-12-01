@@ -119,6 +119,52 @@ TOOLS = [
             "clear": {"type": "boolean", "description": "Empty the log after reading."}}},
     },
     {
+        "name": "run_steps",
+        "description": "Do several phone actions in one call, then return the screen. Prefer this over separate tap/type calls "
+                       "whenever you know the next few steps (e.g. open an app, tap Search, type a query, tap a result). "
+                       "Targets are found on the current screen by visible text or description (exact match first, then "
+                       "starts-with, then contains, ignoring case) or by id_name (end of the resource id), so no get_screen "
+                       "ids are needed. If a target isn't there yet the step waits for it (timeout, default 4 s). After each "
+                       "action it waits for the screen to settle. Stops at the first failed step and reports which one; mark "
+                       "a step optional to skip it when its target is missing (e.g. dismissing a popup that may not appear). "
+                       "Actions: open_app(name), open_url(url), tap(text|id_name|x,y; index for the nth match), "
+                       "long_press(same), type(text; field = label/hint of the box, else the focused box; submit; append), "
+                       "scroll(direction), swipe(x1,y1,x2,y2,duration_ms), key(key: back/home/recents/notifications/"
+                       "quick_settings/enter), back, wait_for(text; gone=true to wait for it to disappear; timeout), "
+                       "pause(seconds). Still ask the user before sending messages, buying or deleting anything.",
+        "inputSchema": {"type": "object", "properties": {
+            "steps": {"type": "array", "minItems": 1, "maxItems": 25, "items": {"type": "object", "properties": {
+                "action": {"type": "string", "enum": ["open_app", "open_url", "tap", "long_press", "type", "scroll",
+                                                       "swipe", "key", "back", "wait_for", "pause"]},
+                "text": {"type": "string", "description": "Target's visible text/description (tap, wait_for) or the text to type (type)."},
+                "field": {"type": "string", "description": "type: label, text or hint of the box to type into."},
+                "id_name": {"type": "string", "description": "End of the target's resource id, e.g. 'search_button'."},
+                "index": {"type": "integer", "description": "Use the nth match (0 = first)."},
+                "name": {"type": "string"}, "url": {"type": "string"}, "key": {"type": "string"},
+                "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
+                "x": {"type": "number"}, "y": {"type": "number"},
+                "x1": {"type": "number"}, "y1": {"type": "number"}, "x2": {"type": "number"}, "y2": {"type": "number"},
+                "duration_ms": {"type": "integer"},
+                "submit": {"type": "boolean"}, "append": {"type": "boolean"}, "gone": {"type": "boolean"},
+                "timeout": {"type": "number", "description": "Seconds to wait for the target (default 4; wait_for default 8)."},
+                "seconds": {"type": "number"},
+                "optional": {"type": "boolean", "description": "Skip this step instead of stopping if its target is missing."}},
+                "required": ["action"]}},
+            "screen": {"type": "boolean", "description": "Return the screen at the end (default true)."}},
+            "required": ["steps"]},
+    },
+    {
+        "name": "wait_for",
+        "description": "Wait until text appears on the phone screen (or disappears with gone=true), or, with no text, until "
+                       "the screen stops changing; then return the screen. Use after something starts loading instead of "
+                       "wait + get_screen. Matching works like run_steps (text/description or id_name).",
+        "inputSchema": {"type": "object", "properties": {
+            "text": {"type": "string"}, "id_name": {"type": "string"},
+            "gone": {"type": "boolean"},
+            "timeout": {"type": "number", "description": "Seconds (default 10, max 30)."},
+            "screen": {"type": "boolean", "description": "Return the screen afterwards (default true)."}}},
+    },
+    {
         "name": "wait",
         "description": "Wait a number of seconds (max 20) for something on the phone to load.",
         "inputSchema": {"type": "object", "properties": {"seconds": {"type": "number"}}, "required": ["seconds"]},
@@ -127,7 +173,9 @@ TOOLS = [
 
 INSTRUCTIONS = (
     "These tools control the user's own Android phone through an accessibility-service app. "
-    "Usual loop: get_screen -> act (tap_element / type_text / scroll / press_key) -> get_screen to check. "
+    "Usual loop: get_screen -> act -> check. When you know the next few actions, do them in one run_steps call "
+    "(it finds targets by their text and returns the screen at the end); use wait_for instead of wait + get_screen. "
+    "Use tap_element / type_text with get_screen ids for one-off actions or when text matching is ambiguous. "
     "Use screenshot only when the element list does not show what you need. "
     "Ask the user before sending messages, buying anything, deleting data or changing security settings."
 )

@@ -62,6 +62,8 @@ class Commands(private val svc: AccessibilityService) {
             "list_apps" -> listApps(a.optString("filter", ""))
             "open_url" -> openUrl(a.getString("url"))
             "recent_events" -> Result(EventLog.dump(a.optBoolean("clear", false)))
+            "run_steps" -> runSteps(a)
+            "wait_for" -> waitForTool(a)
             else -> throw IllegalArgumentException("Unknown tool $tool")
         }
     }
@@ -336,8 +338,11 @@ class Commands(private val svc: AccessibilityService) {
         return null
     }
 
-    private fun typeText(text: String, id: Int?, append: Boolean, submit: Boolean): Result {
-        var n = if (id != null) node(id) else focusedInput()
+    private fun typeText(text: String, id: Int?, append: Boolean, submit: Boolean): Result =
+        typeInto(if (id != null) node(id) else null, text, append, submit)
+
+    private fun typeInto(target: AccessibilityNodeInfo?, text: String, append: Boolean, submit: Boolean): Result {
+        var n = target ?: focusedInput()
             ?: throw IllegalStateException("No text field is focused. Tap one first or pass its id.")
         if (!n.isEditable) {
             n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -429,6 +434,213 @@ class Commands(private val svc: AccessibilityService) {
             throw IllegalStateException("No app can open $url")
         }
         return Result("Opened $url.")
+    }
+
+    // ---------- several steps in one call ----------
+
+    private class StepFailed(msg: String) : Exception(msg)
+
+    /** Runs a list of steps on the phone, finding each target again on the current screen, then returns the screen. */
+    private fun runSteps(a: JSONObject): Result {
+        val steps = a.optJSONArray("steps") ?: throw IllegalArgumentException("steps must be an array")
+        if (steps.length() !in 1..25) throw IllegalArgumentException("steps must have 1-25 items")
+        val deadline = System.currentTimeMillis() + 36_000
+        val log = StringBuilder()
+        var stopped: String? = null
+        for (i in 0 until steps.length()) {
+            val st = steps.getJSONObject(i)
+            val label = describeStep(st)
+            if (System.currentTimeMillis() > deadline) { stopped = "time limit reached before step ${i + 1}"; break }
+            try {
+                checkBlocked()
+                val msg = runStep(st, deadline)
+                log.append("${i + 1}. $label: ok").append(if (msg.isNotEmpty()) " ($msg)" else "").append('\n')
+            } catch (e: Exception) {
+                if (st.optBoolean("optional", false) && e is StepFailed) {
+                    log.append("${i + 1}. $label: skipped (${e.message})\n")
+                    continue
+                }
+                log.append("${i + 1}. $label: FAILED (${e.message})\n")
+                stopped = "stopped at step ${i + 1}; later steps were not run"
+                break
+            }
+        }
+        if (stopped != null) log.append(stopped.replaceFirstChar { it.uppercase() }).append(".\n")
+        else log.append("All ${steps.length()} steps done.\n")
+        if (a.optBoolean("screen", true)) {
+            log.append("\nScreen now:\n").append(dumpScreen(false))
+        }
+        return Result(log.toString())
+    }
+
+    private fun describeStep(st: JSONObject): String {
+        val act = st.optString("action")
+        val what = listOf("text", "field", "name", "url", "key", "direction", "id_name")
+            .firstNotNullOfOrNull { k -> st.optString(k).takeIf { it.isNotEmpty() }?.let { "\"${clip(it).take(40)}\"" } }
+            ?: if (st.has("x")) "${st.optInt("x")},${st.optInt("y")}" else ""
+        return "$act $what".trim()
+    }
+
+    private fun checkBlocked() {
+        val fg = foregroundPackage()
+        if (fg != null && fg in Prefs.blocklist(svc)) throw IllegalStateException("$fg is on the blocked list")
+    }
+
+    private fun runStep(st: JSONObject, deadline: Long): String {
+        return when (val act = st.optString("action")) {
+            "open_app" -> openApp(st.getString("name")).text.also { settle(2500) } ?: ""
+            "open_url" -> openUrl(st.getString("url")).text.also { settle(2500) } ?: ""
+            "tap", "long_press" -> {
+                val long = act == "long_press" || st.optBoolean("long", false)
+                if (st.has("x") && st.has("y")) {
+                    tapAt(st.getDouble("x").toFloat(), st.getDouble("y").toFloat(), long)
+                    settle(1500); ""
+                } else {
+                    val n = findOrWait(st, deadline)
+                    val note = clickNode(n, long)
+                    settle(1500); note
+                }
+            }
+            "type" -> {
+                val field = if (st.has("field") || st.has("id_name")) findOrWait(st, deadline, textKey = "field", editable = true) else null
+                val msg = typeInto(field, st.getString("text"), st.optBoolean("append", false), st.optBoolean("submit", false)).text ?: ""
+                settle(1000); msg
+            }
+            "scroll" -> { scroll(st.optString("direction", "down"), null); settle(1000); "" }
+            "swipe" -> {
+                val args = JSONObject().put("x1", st.getDouble("x1")).put("y1", st.getDouble("y1"))
+                    .put("x2", st.getDouble("x2")).put("y2", st.getDouble("y2")).put("duration_ms", st.optLong("duration_ms", 300))
+                swipe(args); settle(1000); ""
+            }
+            "key" -> { pressKey(st.getString("key")); settle(1200); "" }
+            "back" -> { pressKey("back"); settle(1200); "" }
+            "wait_for" -> {
+                val gone = st.optBoolean("gone", false)
+                val ms = (st.optDouble("timeout", 8.0) * 1000).toLong().coerceIn(200, 20_000)
+                val t0 = System.currentTimeMillis()
+                if (!waitUntil(minOf(System.currentTimeMillis() + ms, deadline)) { (findTarget(st, "text") != null) != gone })
+                    throw StepFailed("\"${st.optString("text")}\" did not ${if (gone) "go away" else "appear"} within ${ms / 1000.0} s")
+                "after ${(System.currentTimeMillis() - t0) / 100 / 10.0} s"
+            }
+            "pause" -> { Thread.sleep((st.optDouble("seconds", 1.0) * 1000).toLong().coerceIn(0, 10_000)); "" }
+            else -> throw IllegalArgumentException("unknown action \"$act\"")
+        }
+    }
+
+    /** Finds the step's target now, or waits briefly for it to appear (screens are often still loading). */
+    private fun findOrWait(st: JSONObject, deadline: Long, textKey: String = "text", editable: Boolean = false): AccessibilityNodeInfo {
+        val wait = (st.optDouble("timeout", 4.0) * 1000).toLong().coerceIn(0, 20_000)
+        var hit: AccessibilityNodeInfo? = null
+        waitUntil(minOf(System.currentTimeMillis() + wait, deadline)) { hit = findTarget(st, textKey, editable); hit != null }
+        return hit ?: throw StepFailed("nothing on screen matching ${targetLabel(st, textKey)}")
+    }
+
+    private fun targetLabel(st: JSONObject, textKey: String) =
+        st.optString(textKey).takeIf { it.isNotEmpty() }?.let { "\"$it\"" } ?: "id \"${st.optString("id_name")}\""
+
+    /**
+     * Looks for a visible element by its text or description (exact match first, then starts-with, then contains,
+     * ignoring case) and/or by the end of its resource id. Top windows are searched first. `index` picks the nth match.
+     */
+    private fun findTarget(st: JSONObject, textKey: String = "text", editable: Boolean = false): AccessibilityNodeInfo? {
+        val want = st.optString(textKey).trim().lowercase()
+        val idName = st.optString("id_name").trim()
+        if (want.isEmpty() && idName.isEmpty()) throw IllegalArgumentException("give $textKey or id_name")
+        val exact = ArrayList<AccessibilityNodeInfo>(); val starts = ArrayList<AccessibilityNodeInfo>(); val contains = ArrayList<AccessibilityNodeInfo>()
+        fun visit(n: AccessibilityNodeInfo) {
+            if (!n.isVisibleToUser) return
+            if (!editable || n.isEditable) {
+                val idOk = idName.isEmpty() || (n.viewIdResourceName?.endsWith(idName) == true)
+                if (idOk) {
+                    if (want.isEmpty()) exact.add(n)
+                    else {
+                        val labels = listOfNotNull(n.text?.toString(), n.contentDescription?.toString(),
+                            if (editable) n.hintText?.toString() else null).map { it.trim().lowercase() }
+                        when {
+                            labels.any { it == want } -> exact.add(n)
+                            labels.any { it.startsWith(want) } -> starts.add(n)
+                            labels.any { it.contains(want) } -> contains.add(n)
+                        }
+                    }
+                }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it) }
+        }
+        val roots = try { svc.windows.sortedByDescending { it.layer }.mapNotNull { it.root } } catch (_: Exception) { emptyList() }
+        for (r in roots.ifEmpty { listOfNotNull(svc.rootInActiveWindow) }) visit(r)
+        val list = exact.ifEmpty { starts.ifEmpty { contains } }
+        return list.getOrNull(st.optInt("index", 0))
+    }
+
+    private fun clickNode(n: AccessibilityNodeInfo, long: Boolean): String {
+        val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+        var t: AccessibilityNodeInfo? = n
+        while (t != null && !(if (long) t.isLongClickable else t.isClickable)) t = t.parent
+        if (t != null && t.performAction(action)) return ""
+        val r = Rect().also { n.getBoundsInScreen(it) }
+        tapAt(r.exactCenterX(), r.exactCenterY(), long)
+        return "tapped its position"
+    }
+
+    /** Polls every 200 ms until cond() is true or the deadline passes. */
+    private fun waitUntil(deadline: Long, cond: () -> Boolean): Boolean {
+        while (true) {
+            try { if (cond()) return true } catch (e: IllegalArgumentException) { throw e } catch (_: Exception) {}
+            if (System.currentTimeMillis() >= deadline) return false
+            Thread.sleep(200)
+        }
+    }
+
+    /** A cheap fingerprint of what's visible, to tell when the screen has stopped changing. */
+    private fun screenSignature(): String {
+        val sb = StringBuilder()
+        var count = 0
+        fun visit(n: AccessibilityNodeInfo) {
+            if (count > 400 || !n.isVisibleToUser) return
+            count++
+            n.text?.let { sb.append(it) }
+            n.contentDescription?.let { sb.append(it) }
+            val r = Rect().also { n.getBoundsInScreen(it) }
+            sb.append(r.left).append(',').append(r.top).append(';')
+            for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it) }
+        }
+        try { for (w in svc.windows) w.root?.let { visit(it) } } catch (_: Exception) {}
+        return sb.toString()
+    }
+
+    /** Waits until two readings 250 ms apart match, up to maxMs. Returns true if the screen settled. */
+    private fun settle(maxMs: Long): Boolean {
+        val end = System.currentTimeMillis() + maxMs
+        Thread.sleep(150)
+        var last = screenSignature()
+        while (System.currentTimeMillis() < end) {
+            Thread.sleep(250)
+            val now = screenSignature()
+            if (now == last) return true
+            last = now
+        }
+        return false
+    }
+
+    // ---------- waiting for the screen ----------
+
+    private fun waitForTool(a: JSONObject): Result {
+        val secs = a.optDouble("timeout", 10.0).coerceIn(0.5, 30.0)
+        val t0 = System.currentTimeMillis()
+        val deadline = t0 + (secs * 1000).toLong()
+        val hasTarget = a.optString("text").isNotEmpty() || a.optString("id_name").isNotEmpty()
+        val gone = a.optBoolean("gone", false)
+        val ok = if (hasTarget) waitUntil(deadline) { (findTarget(a) != null) != gone }
+                 else settle(deadline - System.currentTimeMillis())
+        val took = (System.currentTimeMillis() - t0) / 100 / 10.0
+        val what = when {
+            !hasTarget -> if (ok) "Screen settled after $took s." else "Screen still changing after $took s (animations or video can do this)."
+            ok -> "\"${a.optString("text").ifEmpty { a.optString("id_name") }}\" ${if (gone) "went away" else "appeared"} after $took s."
+            else -> "Gave up after $took s: \"${a.optString("text").ifEmpty { a.optString("id_name") }}\" did not ${if (gone) "go away" else "appear"}."
+        }
+        val sb = StringBuilder(what)
+        if (a.optBoolean("screen", true)) sb.append("\n\nScreen now:\n").append(dumpScreen(false))
+        return Result(sb.toString())
     }
 
     companion object {

@@ -377,7 +377,7 @@ class EssentialKey(private val svc: AccessibilityService) {
         }
     }
 
-    private val LOOK = Regex("^\\s*(?:look at (?:this|that)|what(?:'s| is) (?:this|that)|check this(?: out)?|what am i looking at)\\b[\\s,.:;!?-]*(.*)$",
+    private val LOOK = Regex("^\\s*(?:(?:hey|hi|ok|okay|so|right)[\\s,]+)?(?:claude[\\s,.:;!?-]*)?(?:look at (?:this|that)|what(?:'s| is) (?:this|that)|check this(?: out)?|what am i looking at)\\b[\\s,.:;!?-]*(.*)$",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     /** Shares the screenshot plus the question into Claude (a new chat), then taps Send once the image is attached. */

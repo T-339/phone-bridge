@@ -42,10 +42,11 @@ class Commands(private val svc: AccessibilityService) {
 
     fun run(tool: String, a: JSONObject): Result {
         if (tool !in noWake && !(tool == "press_key" && a.optString("key") == "lock_screen")) ensureAwake()
-        val fg = foregroundPackage()
-        if (fg != null && tool !in allowedWhenBlocked && fg in Prefs.blocklist(svc)) {
-            throw IllegalStateException("$fg is on the blocked list in Phone Bridge, so Claude can't act in it. " +
-                "Go home or open another app.")
+        if (tool !in allowedWhenBlocked) {
+            Guard.blockedOnScreen(svc)?.let {
+                throw IllegalStateException("$it is on the blocked list in Phone Bridge and is on screen, so Claude can't " +
+                    "read or act on the screen right now. Go home or close that app.")
+            }
         }
         return when (tool) {
             "phone_status" -> Result(deviceInfo().toString(2))
@@ -124,6 +125,8 @@ class Commands(private val svc: AccessibilityService) {
 
     private fun dumpScreen(all: Boolean): String {
         nodes.clear()
+        secretNow = Guard.secret(svc)
+        val blocked = Prefs.blocklist(svc)
         val (w, h) = screenSize()
         val sb = StringBuilder()
         sb.append("Screen ${w}x$h, foreground app: ${foregroundPackage() ?: "unknown"}\n")
@@ -134,6 +137,7 @@ class Commands(private val svc: AccessibilityService) {
         } else {
             for (win in windows) {
                 val root = win.root ?: continue
+                if (root.packageName?.toString() in blocked) { sb.append("== (blocked app hidden) ==\n"); continue }
                 sb.append("== ").append(windowType(win.type))
                 win.title?.let { sb.append(" \"").append(it).append('"') }
                 root.packageName?.let { sb.append(" (").append(it).append(')') }
@@ -156,8 +160,9 @@ class Commands(private val svc: AccessibilityService) {
     private fun walk(n: AccessibilityNodeInfo, depth: Int, all: Boolean, sb: StringBuilder) {
         if (nodes.size >= MAX_NODES) return
         if (!n.isVisibleToUser) return
-        val text = n.text?.toString()?.takeIf { it.isNotBlank() && !n.isShowingHintText }
-        val desc = n.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+        val text = if (n.isPassword) "(hidden)" else
+            n.text?.toString()?.takeIf { it.isNotBlank() && !n.isShowingHintText }?.let { Guard.mask(it, secretNow) }
+        val desc = n.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { Guard.mask(it, secretNow) }
         val hint = n.hintText?.toString()?.takeIf { it.isNotBlank() }
         val interesting = all || n.isClickable || n.isLongClickable || n.isEditable || n.isScrollable ||
             n.isCheckable || text != null || desc != null
@@ -483,8 +488,7 @@ class Commands(private val svc: AccessibilityService) {
     }
 
     private fun checkBlocked() {
-        val fg = foregroundPackage()
-        if (fg != null && fg in Prefs.blocklist(svc)) throw IllegalStateException("$fg is on the blocked list")
+        Guard.blockedOnScreen(svc)?.let { throw IllegalStateException("$it is on the blocked list and on screen") }
     }
 
     private fun runStep(st: JSONObject, deadline: Long): String {
@@ -568,7 +572,8 @@ class Commands(private val svc: AccessibilityService) {
             for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it) }
         }
         val roots = try { svc.windows.sortedByDescending { it.layer }.mapNotNull { it.root } } catch (_: Exception) { emptyList() }
-        for (r in roots.ifEmpty { listOfNotNull(svc.rootInActiveWindow) }) visit(r)
+        val blockedPkgs = Prefs.blocklist(svc)
+        for (r in roots.ifEmpty { listOfNotNull(svc.rootInActiveWindow) }) if (r.packageName?.toString() !in blockedPkgs) visit(r)
         val list = exact.ifEmpty { starts.ifEmpty { contains } }
         return list.getOrNull(st.optInt("index", 0))
     }
@@ -643,6 +648,8 @@ class Commands(private val svc: AccessibilityService) {
         if (a.optBoolean("screen", true)) sb.append("\n\nScreen now:\n").append(dumpScreen(false))
         return Result(sb.toString())
     }
+
+    private var secretNow: String? = null
 
     companion object {
         private const val MAX_NODES = 350

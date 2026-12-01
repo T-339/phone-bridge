@@ -33,6 +33,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The relay URL contains the secret: keep this screen out of screenshots and screen recordings.
+        window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val pad = (16 * resources.displayMetrics.density).toInt()
 
         val col = LinearLayout(this).apply {
@@ -55,10 +57,18 @@ class MainActivity : Activity() {
         urlField = EditText(this).apply {
             setText(Prefs.relayUrl(this@MainActivity))
             hint = "wss://your-pi.tailnet.ts.net/phone/…"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             isSingleLine = true
         }
         col.addView(urlField, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        col.addView(CheckBox(this).apply {
+            text = "Show the relay URL (it contains your secret)"
+            setOnCheckedChangeListener { _, show ->
+                urlField.inputType = InputType.TYPE_CLASS_TEXT or
+                    (if (show) InputType.TYPE_TEXT_VARIATION_URI else InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                urlField.setSelection(urlField.text.length)
+            }
+        })
 
         label("Blocked apps (package names, comma separated – Claude can't act in these)", bold = true)
         blockField = EditText(this).apply {

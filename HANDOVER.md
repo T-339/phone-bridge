@@ -118,6 +118,19 @@ Phone Bridge used **under 1%** since the last full charge, with about 2 h in the
 Claude (screen time), Firefox (around 40 open tabs) and Spotify. If battery ever becomes a problem, the
 WebSocket ping (every 20 s, `BridgeService`) is the knob to turn.
 
+## Security audit (1 Dec 2026, Cloudflare security-audit-skill method, single pass)
+- FIXED: blocked apps were only checked when in focus; now `Guard.blockedOnScreen()` refuses screen tools if any blocked
+  app window is on screen (split screen, pop-up, behind the shade), blocked windows are hidden from get_screen and
+  run_steps targets, and "look at this" won't screenshot them.
+- FIXED: relay secret was readable on Phone Bridge's own screen. The URL field is now a password field (with a Show
+  box), MainActivity is FLAG_SECURE (no screenshots), password fields read as "(hidden)", and the secret is masked
+  anywhere it appears in get_screen output.
+- OPEN (needs the user at home): the APK signing key `android/keystore/bridge.p12` and its password are committed in the
+  public repo, so anyone can sign an APK Android accepts as a Phone Bridge update. Fix = new key in GitHub secrets,
+  then a one-time uninstall/reinstall and re-granting permissions.
+- Design risk: prompt injection via texts/notifications/web pages; only Claude's "ask before sending" rule guards it.
+  Option: an app-side "Allow Claude to send?" confirmation.
+
 ## Plans
 - From the Mika review (1 Dec): next candidates are direct phone-data reading (notifications, SMS, calendar,
   contacts, call log, device status), scroll-until-found / read-a-long-list helpers, and "look at this" (done 1 Dec). Rejected: Mika's background virtual screen (needs wireless debugging = Wi-Fi; user is

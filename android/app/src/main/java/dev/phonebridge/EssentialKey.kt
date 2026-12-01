@@ -135,7 +135,8 @@ class EssentialKey(private val svc: AccessibilityService) {
         val km = svc.getSystemService(KeyguardManager::class.java)
         val fg = try { svc.rootInActiveWindow?.packageName?.toString() } catch (_: Exception) { null }
         val worthIt = Prefs.essentialLookAtThis(svc) && pm.isInteractive && !km.isKeyguardLocked &&
-            fg != null && fg != CLAUDE_PKG && fg !in Prefs.blocklist(svc) && fg != "com.android.systemui"
+            fg != null && fg != CLAUDE_PKG && fg != svc.packageName && fg != "com.android.systemui" &&
+            Guard.blockedOnScreen(svc) == null
         if (!worthIt) { startVoiceFlow(); return }
         var started = false
         fun go() { if (!started) { started = true; startVoiceFlow() } }

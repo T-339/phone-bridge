@@ -121,7 +121,15 @@ class EssentialKey(private val svc: AccessibilityService) {
     private fun dropShot() { pendingShot?.recycle(); pendingShot = null; pendingShotApp = null }
 
     /** Takes a screenshot of the app in front (kept in memory only), then opens Claude. */
+    private var shotAt = 0L
+
     private fun captureThenStart() {
+        val fg0 = try { svc.rootInActiveWindow?.packageName?.toString() } catch (_: Exception) { null }
+        // Starting from inside Claude (e.g. a retry): keep the last screenshot for 2 minutes.
+        if (fg0 == CLAUDE_PKG && pendingShot != null && SystemClock.uptimeMillis() - shotAt < 120_000) {
+            EventLog.add("essential  keeping the screenshot of $pendingShotApp from ${(SystemClock.uptimeMillis() - shotAt) / 1000} s ago")
+            startVoiceFlow(); return
+        }
         dropShot()
         val pm = svc.getSystemService(PowerManager::class.java)
         val km = svc.getSystemService(KeyguardManager::class.java)
@@ -139,6 +147,7 @@ class EssentialKey(private val svc: AccessibilityService) {
                         val hw = Bitmap.wrapHardwareBuffer(s.hardwareBuffer, s.colorSpace)
                         pendingShot = hw?.copy(Bitmap.Config.ARGB_8888, false)
                         pendingShotApp = fg
+                        shotAt = SystemClock.uptimeMillis()
                         hw?.recycle()
                     } catch (_: Exception) {} finally { s.hardwareBuffer.close() }
                     go()
@@ -226,7 +235,7 @@ class EssentialKey(private val svc: AccessibilityService) {
     /** Claude shows "Stop dictation" once it is actually listening. */
     private fun waitForListening(tries: Int) {
         val root = claudeRoot()
-        val stop = root?.let { r -> find(r) { n -> val d = desc(n); !d.contains("responding", true) && STOP_WORDS.containsMatchIn(d) } }
+        val stop = root?.let { r -> find(r) { n -> isStopControl(n) } }
         if (stop != null) {
             EventLog.add("essential  listening (\"${desc(stop)}\" showing) -> buzz")
             buzz(true)
@@ -284,7 +293,7 @@ class EssentialKey(private val svc: AccessibilityService) {
         main.postDelayed({
             val root = claudeRoot() ?: return@postDelayed
             val stop = find(root) { n -> desc(n).equals("Stop dictation", true) }
-                ?: find(root) { n -> val d = desc(n); d.isNotEmpty() && !d.contains("responding", true) && STOP_WORDS.containsMatchIn(d) }
+                ?: find(root) { n -> isStopControl(n) }
             if (stop != null) {
                 val ok = click(stop)
                 EventLog.add("essential  tapped \"${desc(stop)}\" to stop voice ok=$ok")
@@ -302,7 +311,7 @@ class EssentialKey(private val svc: AccessibilityService) {
     private val CANCEL = Regex("^\\s*(cancel( that| it)?|scratch that|never ?mind|forget (it|that)|delete (it|that))[\\s.!]*$", RegexOption.IGNORE_CASE)
 
     private fun isListening(): Boolean =
-        claudeRoot()?.let { r -> find(r) { n -> val d = desc(n); !d.contains("responding", true) && STOP_WORDS.containsMatchIn(d) } } != null
+        claudeRoot()?.let { r -> find(r) { n -> isStopControl(n) } } != null
 
     private fun replyBox(root: AccessibilityNodeInfo) = find(root) { n -> n.isEditable }
 
@@ -314,7 +323,7 @@ class EssentialKey(private val svc: AccessibilityService) {
     /** Waits for Claude to finish turning speech into text, then acts on it. */
     private fun finishDictation(tries: Int) {
         val root = claudeRoot()
-        val stillListening = root?.let { r -> find(r) { n -> val d = desc(n); !d.contains("responding", true) && STOP_WORDS.containsMatchIn(d) } } != null
+        val stillListening = root?.let { r -> find(r) { n -> isStopControl(n) } } != null
         val box = root?.let { replyBox(it) }
         val text = box?.let { boxText(it) } ?: ""
         if ((stillListening || text.isEmpty()) && tries < 25) {
@@ -472,9 +481,20 @@ class EssentialKey(private val svc: AccessibilityService) {
         EventLog.add("essential  screen: " + out.joinToString(", ").ifEmpty { "(nothing)" })
     }
 
-    private fun send(root: AccessibilityNodeInfo) {
-        val btn = find(root) { n -> desc(n).startsWith("Send", true) }
-        if (btn == null) { EventLog.add("essential  Send button not found"); dumpButtons(); buzz(false); return }
+    /** A dictation control (a short-labelled button), not message text that happens to contain the words. */
+    private fun isStopControl(n: AccessibilityNodeInfo): Boolean {
+        val d = desc(n)
+        return d.isNotEmpty() && d.length <= 30 && (n.isClickable || n.className?.contains("Button") == true) &&
+            !d.contains("responding", true) && STOP_WORDS.containsMatchIn(d)
+    }
+
+    private fun send(root: AccessibilityNodeInfo, tries: Int = 0) {
+        val r = claudeRoot() ?: root
+        val btn = find(r) { n -> val d = desc(n); (d.equals("Send", true) || d.equals("Send message", true)) && n.isEnabled }
+        if (btn == null) {
+            if (tries < 10) { main.postDelayed({ send(root, tries + 1) }, 250); return }
+            EventLog.add("essential  Send button not found"); dumpButtons(); buzz(false); return
+        }
         val ok = click(btn)
         EventLog.add("essential  tapped \"${desc(btn)}\" ok=$ok")
     }

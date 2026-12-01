@@ -73,6 +73,11 @@ off, and whether or not Claude is open.
     after it, the app listens again; the next press sends.
   - **"Cancel (that)" / "scratch that" / "never mind" / "forget it"** → clears the box, sends nothing,
     double buzz.
+  - **"Look at this / what's this / check this out, …"** (added 1 Dec): each start press first screenshots the app
+    in front (memory only; skipped if screen off, Claude itself, systemui or a blocked app). If the text starts with
+    one of those phrases, the app clears the box and shares the screenshot + rest of the question into Claude
+    (ACTION_SEND to com.anthropic.claude via `ShotProvider` content:// URI), then taps Send when it's enabled.
+    File deleted after 10 min. Setting checkbox in "4. Essential Key".
 - **Two buzzes** = voice didn't start, or the phone is securely locked.
 - A press while it's still starting up is ignored.
 - Settings in the app under "4. Essential Key": master switch (off = normal Essential Space), "Send on the
@@ -113,8 +118,7 @@ WebSocket ping (every 20 s, `BridgeService`) is the knob to turn.
 
 ## Plans
 - From the Mika review (1 Dec): next candidates are direct phone-data reading (notifications, SMS, calendar,
-  contacts, call log, device status), scroll-until-found / read-a-long-list helpers, and "look at this" (share a
-  screenshot into Claude). Rejected: Mika's background virtual screen (needs wireless debugging = Wi-Fi; user is
+  contacts, call log, device status), scroll-until-found / read-a-long-list helpers, and "look at this" (done 1 Dec). Rejected: Mika's background virtual screen (needs wireless debugging = Wi-Fi; user is
   on 4G at work) and remote PIN unlock (stores the PIN).
 - **Reminder on 9 Dec 2026, 18:12**, in the original chat: ask how the key has been day to day, fill in the
   "Day-to-day notes" section of `BRIEF.md`, then help draft an email to Nothing linking the brief and repo.

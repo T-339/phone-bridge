@@ -9,7 +9,9 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.graphics.Bitmap
 import android.os.Build
+import android.view.Display
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.VibrationAttributes
@@ -108,7 +110,42 @@ class EssentialKey(private val svc: AccessibilityService) {
         toggleMode = true
         holdStarted = true
         voiceActive = false
-        startVoiceFlow()
+        captureThenStart()
+    }
+
+    // ---------- "look at this": a screenshot of what was on screen before Claude opened ----------
+
+    private var pendingShot: Bitmap? = null
+    private var pendingShotApp: String? = null
+
+    private fun dropShot() { pendingShot?.recycle(); pendingShot = null; pendingShotApp = null }
+
+    /** Takes a screenshot of the app in front (kept in memory only), then opens Claude. */
+    private fun captureThenStart() {
+        dropShot()
+        val pm = svc.getSystemService(PowerManager::class.java)
+        val km = svc.getSystemService(KeyguardManager::class.java)
+        val fg = try { svc.rootInActiveWindow?.packageName?.toString() } catch (_: Exception) { null }
+        val worthIt = Prefs.essentialLookAtThis(svc) && pm.isInteractive && !km.isKeyguardLocked &&
+            fg != null && fg != CLAUDE_PKG && fg !in Prefs.blocklist(svc) && fg != "com.android.systemui"
+        if (!worthIt) { startVoiceFlow(); return }
+        var started = false
+        fun go() { if (!started) { started = true; startVoiceFlow() } }
+        main.postDelayed({ go() }, 900) // never let a slow screenshot hold up the voice input
+        try {
+            svc.takeScreenshot(Display.DEFAULT_DISPLAY, svc.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
+                    try {
+                        val hw = Bitmap.wrapHardwareBuffer(s.hardwareBuffer, s.colorSpace)
+                        pendingShot = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                        pendingShotApp = fg
+                        hw?.recycle()
+                    } catch (_: Exception) {} finally { s.hardwareBuffer.close() }
+                    go()
+                }
+                override fun onFailure(errorCode: Int) { go() }
+            })
+        } catch (_: Exception) { go() }
     }
 
     /** Essential Space opened anyway (the system handled the key before us): close it and go back to Claude. */
@@ -292,6 +329,21 @@ class EssentialKey(private val svc: AccessibilityService) {
             buzz(false)
             return
         }
+        val look = LOOK.find(text)
+        if (look != null) {
+            val shot = pendingShot
+            if (shot == null) {
+                EventLog.add("essential  \"look at this\" but no screenshot (screen was off, a blocked app, or Claude itself) -> sending text only")
+                buzz(false)
+                send(root)
+                return
+            }
+            val rest = look.groupValues[1].trim().ifEmpty { "What's this?" }
+            setText(box, "")
+            EventLog.add("essential  \"look at this\" -> sharing the screenshot of $pendingShotApp to Claude")
+            shareShot(shot, rest)
+            return
+        }
         val m = NEW_CHAT.find(text)
         if (m != null) {
             val rest = m.groupValues[2].trim()
@@ -323,6 +375,48 @@ class EssentialKey(private val svc: AccessibilityService) {
             holdStarted = true
             waitForClaude(0)
         }
+    }
+
+    private val LOOK = Regex("^\\s*(?:look at (?:this|that)|what(?:'s| is) (?:this|that)|check this(?: out)?|what am i looking at)\\b[\\s,.:;!?-]*(.*)$",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+    /** Shares the screenshot plus the question into Claude (a new chat), then taps Send once the image is attached. */
+    private fun shareShot(shot: Bitmap, question: String) {
+        try {
+            val uri = ShotProvider.save(svc, shot)
+            dropShot()
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, question)
+                clipData = android.content.ClipData.newRawUri("screenshot", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                setPackage(CLAUDE_PKG)
+            }
+            svc.startActivity(i)
+            main.postDelayed({ sendShared(question, 0) }, 1200)
+        } catch (e: Exception) {
+            EventLog.add("essential  couldn't share the screenshot: ${e.message}")
+            buzz(false)
+        }
+    }
+
+    private fun sendShared(question: String, tries: Int) {
+        val root = claudeRoot()
+        val box = root?.let { replyBox(it) }
+        if (box != null && boxText(box).isEmpty()) setText(box, question)
+        val btn = root?.let { r -> find(r) { n -> desc(n).startsWith("Send", true) } }
+        if (btn != null && btn.isEnabled) {
+            val ok = click(btn)
+            EventLog.add("essential  sent screenshot + question ok=$ok")
+            return
+        }
+        if (tries >= 40) {
+            EventLog.add("essential  couldn't find an enabled Send button after sharing")
+            dumpButtons(); buzz(false)
+            return
+        }
+        main.postDelayed({ sendShared(question, tries + 1) }, 300)
     }
 
     private fun send(root: AccessibilityNodeInfo) {

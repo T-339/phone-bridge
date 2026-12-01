@@ -94,8 +94,14 @@ class MainActivity : Activity() {
             isChecked = Prefs.essentialAutoSend(this@MainActivity)
             setOnCheckedChangeListener { _, v -> Prefs.setEssentialAutoSend(this@MainActivity, v) }
         }
+        val lookBox = CheckBox(this).apply {
+            text = "\"Look at this…\": start with it to send Claude a screenshot of what was on screen"
+            isChecked = Prefs.essentialLookAtThis(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setEssentialLookAtThis(this@MainActivity, v) }
+        }
         fun syncEnabled(on: Boolean) {
             sendBox.isEnabled = on
+            lookBox.isEnabled = on
             closeBox.isEnabled = on
         }
         val keySwitch = Switch(this).apply {
@@ -112,6 +118,7 @@ class MainActivity : Activity() {
             "to send. Works with the screen off. For Essential Space, switch the key to normal with the button " +
             "in the Phone Bridge notification.")
         col.addView(sendBox)
+        col.addView(lookBox)
         col.addView(closeBox)
         syncEnabled(keySwitch.isChecked)
 

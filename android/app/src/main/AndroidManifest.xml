@@ -58,6 +58,12 @@
             android:name=".EssentialToggleReceiver"
             android:exported="false" />
 
+        <provider
+            android:name=".ShotProvider"
+            android:authorities="dev.phonebridge.shots"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <receiver
             android:name=".LockReceiver"
             android:exported="false" />

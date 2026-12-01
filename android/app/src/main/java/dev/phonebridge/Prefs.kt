@@ -38,6 +38,10 @@ object Prefs {
     fun essentialAutoSend(c: Context): Boolean = sp(c).getBoolean("essential_send", true)
     fun setEssentialAutoSend(c: Context, v: Boolean) = sp(c).edit().putBoolean("essential_send", v).apply()
 
+    /** "Look at this": screenshot the app in front on each press, share it if the message starts with "look at this". */
+    fun essentialLookAtThis(c: Context): Boolean = sp(c).getBoolean("essential_look", true)
+    fun setEssentialLookAtThis(c: Context, v: Boolean) = sp(c).edit().putBoolean("essential_look", v).apply()
+
     /** If Essential Space still opens despite the key being taken, close it. */
     fun essentialCloseOverlay(c: Context): Boolean = sp(c).getBoolean("essential_close", true)
     fun setEssentialCloseOverlay(c: Context, v: Boolean) = sp(c).edit().putBoolean("essential_close", v).apply()

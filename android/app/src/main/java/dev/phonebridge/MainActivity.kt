@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var urlField: EditText
     private lateinit var blockField: EditText
+    private var dataStatus: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,6 +121,24 @@ class MainActivity : Activity() {
             "When Claude needs the phone and the screen is off, it turns the screen on, unless the phone is properly locked.")
         button("Lock now") { LockNow.lock(this) }
 
+        label("6. Phone data", bold = true)
+        label("Lets Claude read your notifications, texts, call log, contacts and calendar without opening apps. " +
+            "Notifications from blocked apps are never shown to Claude.")
+        dataStatus = label("")
+        button("Allow reading notifications") {
+            val cn = android.content.ComponentName(this, NotifListener::class.java)
+            try {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn.flattenToString()))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        }
+        button("Allow reading texts, calls, contacts and calendar") {
+            requestPermissions(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALENDAR), 2)
+        }
+
         label("Turn it off any time with \"Turn off\" in the Phone Bridge notification.")
 
         setContentView(ScrollView(this).apply { addView(col) })
@@ -134,11 +153,25 @@ class MainActivity : Activity() {
         super.onResume()
         showStatus(BridgeService.status)
         BridgeService.statusListener = { showStatus(it) }
+        showDataStatus()
     }
 
     override fun onPause() {
         BridgeService.statusListener = null
         super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        showDataStatus()
+    }
+
+    private fun showDataStatus() {
+        fun ok(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+        val notif = NotificationManagerCompatCheck.enabled(this)
+        dataStatus?.text = "Notifications: ${if (notif) "✓" else "✗"}   Texts: ${if (ok(Manifest.permission.READ_SMS)) "✓" else "✗"}   " +
+            "Calls: ${if (ok(Manifest.permission.READ_CALL_LOG)) "✓" else "✗"}   Contacts: ${if (ok(Manifest.permission.READ_CONTACTS)) "✓" else "✗"}   " +
+            "Calendar: ${if (ok(Manifest.permission.READ_CALENDAR)) "✓" else "✗"}"
     }
 
     private fun showStatus(s: String) {

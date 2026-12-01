@@ -46,6 +46,11 @@ ideas from github.com/wangzan101/Mika's `phone_run` / `phone_wait`).
   wait_for, pause…). Each target is found again on the current screen by text (exact, then starts-with, then
   contains), it waits up to 4 s for a missing target, lets the screen settle after each action, stops at the first
   failure (unless the step is `optional`) and returns the screen. Prefer it whenever the next steps are known.
+- **`phone_data`** (1 Dec): reads notifications (shade now + in-memory history since app start), sms, call_log,
+  contacts, calendar, device_status without touching the screen. Needs the user's grants: "6. Phone data" in the app
+  (notification access + runtime permissions READ_SMS/CALL_LOG/CONTACTS/CALENDAR; SMS and call log are "restricted
+  settings" on sideloaded apps — App info ⋮ → Allow restricted settings if greyed out). Blocked apps' notifications
+  are filtered out.
 - **`wait_for`**: wait for text to appear/disappear, or for the screen to settle, then return the screen. They appear as `mcp__phone__<name>`; if one is
 deferred, load it with ToolSearch.
 - **"Check recent events" means the Phone connector's `recent_events` tool, not the calendar.** It returns an

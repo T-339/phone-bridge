@@ -35,10 +35,10 @@ class Commands(private val svc: AccessibilityService) {
     /** Elements from the last get_screen call; the list index is the id Claude uses. */
     private val nodes = ArrayList<AccessibilityNodeInfo>()
 
-    private val allowedWhenBlocked = setOf("phone_status", "press_key", "open_app", "list_apps", "recent_events")
+    private val allowedWhenBlocked = setOf("phone_status", "press_key", "open_app", "list_apps", "recent_events", "phone_data")
 
     /** Tools that work fine with the screen off, so they don't wake the phone. */
-    private val noWake = setOf("phone_status", "recent_events", "list_apps")
+    private val noWake = setOf("phone_status", "recent_events", "list_apps", "phone_data")
 
     fun run(tool: String, a: JSONObject): Result {
         if (tool !in noWake && !(tool == "press_key" && a.optString("key") == "lock_screen")) ensureAwake()
@@ -63,6 +63,7 @@ class Commands(private val svc: AccessibilityService) {
             "open_url" -> openUrl(a.getString("url"))
             "recent_events" -> Result(EventLog.dump(a.optBoolean("clear", false)))
             "run_steps" -> runSteps(a)
+            "phone_data" -> Result(PhoneData(svc).run(a))
             "wait_for" -> waitForTool(a)
             else -> throw IllegalArgumentException("Unknown tool $tool")
         }

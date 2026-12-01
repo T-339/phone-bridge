@@ -401,22 +401,53 @@ class EssentialKey(private val svc: AccessibilityService) {
         }
     }
 
+    private val NEW_CHAT_BTN = Regex("^(new chat|start a new chat|start new chat|new conversation|new session)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * After sharing, Claude may show a "which chat?" picker. Log what's there once, pick "new chat" if offered,
+     * then send once a composer with the question and an enabled Send button is showing.
+     */
     private fun sendShared(question: String, tries: Int) {
         val root = claudeRoot()
-        val box = root?.let { replyBox(it) }
-        if (box != null && boxText(box).isEmpty()) setText(box, question)
-        val btn = root?.let { r -> find(r) { n -> desc(n).startsWith("Send", true) } }
-        if (btn != null && btn.isEnabled) {
-            val ok = click(btn)
-            EventLog.add("essential  sent screenshot + question ok=$ok")
-            return
+        if (tries == 0) { EventLog.add("essential  after share, Claude shows:"); dumpAll() }
+        if (root != null) {
+            val newChat = find(root) { n -> NEW_CHAT_BTN.matches(desc(n).trim()) }
+            val box = replyBox(root)
+            if (box == null && newChat != null) {
+                EventLog.add("essential  picker -> tapping \"${desc(newChat)}\"")
+                click(newChat)
+                main.postDelayed({ sendShared(question, tries + 1) }, 800)
+                return
+            }
+            if (box != null) {
+                if (boxText(box).isEmpty()) setText(box, question)
+                val btn = find(root) { n -> desc(n).startsWith("Send", true) }
+                if (btn != null && btn.isEnabled && boxText(box).isNotEmpty()) {
+                    val ok = click(btn)
+                    EventLog.add("essential  sent screenshot + question via \"${desc(btn)}\" ok=$ok")
+                    return
+                }
+            }
         }
         if (tries >= 40) {
-            EventLog.add("essential  couldn't find an enabled Send button after sharing")
-            dumpButtons(); buzz(false)
+            EventLog.add("essential  couldn't send after sharing; leaving it for you")
+            dumpAll(); buzz(false)
             return
         }
         main.postDelayed({ sendShared(question, tries + 1) }, 300)
+    }
+
+    /** Logs every labelled element in Claude's windows (to learn its share screens). */
+    private fun dumpAll() {
+        val out = mutableListOf<String>()
+        fun walk(n: AccessibilityNodeInfo?) {
+            if (n == null || out.size > 60) return
+            val d = desc(n)
+            if (d.isNotEmpty() && n.isVisibleToUser) out += "\"${d.take(40)}\"${if (n.isClickable) "*" else ""}${if (n.isEditable) "(edit)" else ""}"
+            for (i in 0 until n.childCount) walk(n.getChild(i))
+        }
+        try { for (w in svc.windows) w.root?.takeIf { it.packageName == CLAUDE_PKG }?.let { walk(it) } } catch (_: Exception) {}
+        EventLog.add("essential  screen: " + out.joinToString(", ").ifEmpty { "(nothing)" })
     }
 
     private fun send(root: AccessibilityNodeInfo) {

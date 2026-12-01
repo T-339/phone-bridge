@@ -329,7 +329,8 @@ class EssentialKey(private val svc: AccessibilityService) {
             buzz(false)
             return
         }
-        val look = LOOK.find(text)
+        val nc = NEW_CHAT.find(text)
+        val look = LOOK.find(if (nc != null) nc.groupValues[2] else text)
         if (look != null) {
             val shot = pendingShot
             if (shot == null) {
@@ -340,8 +341,9 @@ class EssentialKey(private val svc: AccessibilityService) {
             }
             val rest = look.groupValues[1].trim().ifEmpty { "What's this?" }
             setText(box, "")
-            EventLog.add("essential  \"look at this\" -> sharing the screenshot of $pendingShotApp to Claude")
-            shareShot(shot, rest)
+            val wantNew = nc != null
+            EventLog.add("essential  \"look at this\" -> sharing the screenshot of $pendingShotApp to ${if (wantNew) "a new chat" else "the current chat"}")
+            shareShot(shot, rest, wantNew)
             return
         }
         val m = NEW_CHAT.find(text)
@@ -381,7 +383,7 @@ class EssentialKey(private val svc: AccessibilityService) {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     /** Shares the screenshot plus the question into Claude (a new chat), then taps Send once the image is attached. */
-    private fun shareShot(shot: Bitmap, question: String) {
+    private fun shareShot(shot: Bitmap, question: String, wantNew: Boolean) {
         try {
             val uri = ShotProvider.save(svc, shot)
             dropShot()
@@ -394,7 +396,7 @@ class EssentialKey(private val svc: AccessibilityService) {
                 setPackage(CLAUDE_PKG)
             }
             svc.startActivity(i)
-            main.postDelayed({ sendShared(question, 0) }, 1200)
+            main.postDelayed({ sendShared(question, wantNew, 0) }, 1200)
         } catch (e: Exception) {
             EventLog.add("essential  couldn't share the screenshot: ${e.message}")
             buzz(false)
@@ -407,21 +409,25 @@ class EssentialKey(private val svc: AccessibilityService) {
      * After sharing, Claude may show a "which chat?" picker. Log what's there once, pick "new chat" if offered,
      * then send once a composer with the question and an enabled Send button is showing.
      */
-    private fun sendShared(question: String, tries: Int) {
+    private fun sendShared(question: String, wantNew: Boolean, tries: Int) {
         val root = claudeRoot()
-        if (tries == 0) { EventLog.add("essential  after share, Claude shows:"); dumpAll() }
         if (root != null) {
-            val newChat = find(root) { n -> NEW_CHAT_BTN.matches(desc(n).trim()) }
             val box = replyBox(root)
-            if (box == null && newChat != null) {
-                EventLog.add("essential  picker -> tapping \"${desc(newChat)}\"")
-                click(newChat)
-                main.postDelayed({ sendShared(question, tries + 1) }, 800)
-                return
+            val picker = box == null && find(root) { n -> desc(n).equals("Send to", true) || desc(n).equals("Recents", true) } != null
+            if (picker) {
+                // Claude's "Send to" sheet: New session, then Recents (the top one is the chat you were just in).
+                val target = if (wantNew) find(root) { n -> NEW_CHAT_BTN.matches(desc(n).trim()) } else firstRecent(root)
+                if (target != null) {
+                    EventLog.add("essential  picker -> tapping \"${desc(target)}\"")
+                    click(target)
+                    main.postDelayed({ sendShared(question, wantNew, tries + 1) }, 800)
+                    return
+                }
+                if (tries == 0) { EventLog.add("essential  picker, but no target found:"); dumpAll() }
             }
             if (box != null) {
                 if (boxText(box).isEmpty()) setText(box, question)
-                val btn = find(root) { n -> desc(n).startsWith("Send", true) }
+                val btn = find(root) { n -> desc(n).startsWith("Send", true) && !desc(n).equals("Send to", true) }
                 if (btn != null && btn.isEnabled && boxText(box).isNotEmpty()) {
                     val ok = click(btn)
                     EventLog.add("essential  sent screenshot + question via \"${desc(btn)}\" ok=$ok")
@@ -434,7 +440,20 @@ class EssentialKey(private val svc: AccessibilityService) {
             dumpAll(); buzz(false)
             return
         }
-        main.postDelayed({ sendShared(question, tries + 1) }, 300)
+        main.postDelayed({ sendShared(question, wantNew, tries + 1) }, 300)
+    }
+
+    /** The first chat listed under "Recents" in Claude's Send-to sheet. */
+    private fun firstRecent(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val labelled = ArrayList<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo?) {
+            if (n == null) return
+            if (n.isVisibleToUser && desc(n).isNotBlank()) labelled.add(n)
+            for (i in 0 until n.childCount) walk(n.getChild(i))
+        }
+        walk(root)
+        val i = labelled.indexOfFirst { desc(it).equals("Recents", true) }
+        return if (i >= 0) labelled.getOrNull(i + 1) else null
     }
 
     /** Logs every labelled element in Claude's windows (to learn its share screens). */

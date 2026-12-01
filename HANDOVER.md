@@ -76,7 +76,9 @@ off, and whether or not Claude is open.
   - **"Look at this / what's this / check this out, …"** (added 1 Dec): each start press first screenshots the app
     in front (memory only; skipped if screen off, Claude itself, systemui or a blocked app). If the text starts with
     one of those phrases, the app clears the box and shares the screenshot + rest of the question into Claude
-    (ACTION_SEND to com.anthropic.claude via `ShotProvider` content:// URI), then taps Send when it's enabled.
+    (ACTION_SEND to com.anthropic.claude via `ShotProvider` content:// URI). Claude then shows a "Send to" sheet:
+    "New session", then "Recents" (top = the chat you were just in, "Just now"). Plain "look at this" → top recent
+    (current chat); "new chat, look at this…" → New session. Then it taps Send when enabled.
     File deleted after 10 min. Setting checkbox in "4. Essential Key".
 - **Two buzzes** = voice didn't start, or the phone is securely locked.
 - A press while it's still starting up is ignored.

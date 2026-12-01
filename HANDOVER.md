@@ -16,7 +16,7 @@ custom connector called **Phone**. It's for times he can't get to his PC. On top
   - `relay/`: an alternative Python relay for his Raspberry Pi 3 with Tailscale Funnel. It isn't set up and
     is kept as a backup.
   - `BRIEF.md`: design brief for Nothing about the Essential Key feature (see "Plans").
-- **Builds:** pushing to `main` makes GitHub Actions build the APK and publish it as release **latest**.
+- **Builds:** pushing to `main` makes GitHub Actions build the APK (signed with the release key; needs the KEYSTORE_PASS secret) and publish it as release **latest**.
   Changes under `cloudflare/` redeploy the Worker automatically. Claude's workspace can't reach Google's Maven
   or Cloudflare, so all builds go through Actions. To check runs:
   `curl -s https://api.github.com/repos/T-339/phone-bridge/actions/runs?per_page=1`.
@@ -125,9 +125,9 @@ WebSocket ping (every 20 s, `BridgeService`) is the knob to turn.
 - FIXED: relay secret was readable on Phone Bridge's own screen. The URL field is now a password field (with a Show
   box), MainActivity is FLAG_SECURE (no screenshots), password fields read as "(hidden)", and the secret is masked
   anywhere it appears in get_screen output.
-- OPEN (needs the user at home): the APK signing key `android/keystore/bridge.p12` and its password are committed in the
-  public repo, so anyone can sign an APK Android accepts as a Phone Bridge update. Fix = new key in GitHub secrets,
-  then a one-time uninstall/reinstall and re-granting permissions.
+- FIXED (1 Dec): the old signing key `bridge.p12` and its password were public. New key `android/keystore/release.p12`
+  (RSA 3072, SHA-256 3B:03:FE:8B:…:59:4B) is locked with a 32-char random password held only in the **KEYSTORE_PASS**
+  GitHub secret; the build fails without it (no fallback key). Changing key needed a one-time uninstall/reinstall.
 - Design risk: prompt injection via texts/notifications/web pages; only Claude's "ask before sending" rule guards it.
   Option: an app-side "Allow Claude to send?" confirmation.
 

@@ -17,22 +17,22 @@ android {
         versionName = "0.1.$buildNumber"
     }
 
-    // One fixed key so new builds install over old ones (no need to re-enable accessibility).
+    // Release key: keystore/release.p12, locked with a long random password that exists only in the
+    // KEYSTORE_PASS GitHub secret. Without it there is no release build (never fall back to a public key).
+    val keyPass: String? = System.getenv("KEYSTORE_PASS")?.takeIf { it.isNotBlank() }
     signingConfigs {
-        create("shared") {
-            storeFile = rootProject.file("keystore/bridge.p12")
-            storePassword = "phonebridge"
+        if (keyPass != null) create("release") {
+            storeFile = rootProject.file("keystore/release.p12")
+            storeType = "PKCS12"
+            storePassword = keyPass
             keyAlias = "bridge"
-            keyPassword = "phonebridge"
+            keyPassword = keyPass
         }
     }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("shared")
-        }
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("shared")
+            if (keyPass != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {

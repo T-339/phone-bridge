@@ -185,7 +185,7 @@ class EssentialKey(private val svc: AccessibilityService) {
                 if (box != null) { startHold(box); return }
             } else {
                 val mic = find(root) { n -> desc(n).equals("Start speech input", true) }
-                    ?: find(root) { n -> desc(n).contains("speech", true) || desc(n).contains("dictat", true) || desc(n).contains("voice", true) }
+                    ?: find(root) { n -> val d = desc(n); d.startsWith("Start", true) && (d.contains("speech", true) || d.contains("dictat", true) || d.contains("voice", true)) }
                 if (mic != null) {
                     val ok = click(mic)
                     voiceActive = ok
@@ -283,7 +283,8 @@ class EssentialKey(private val svc: AccessibilityService) {
         voiceActive = false
         main.postDelayed({
             val root = claudeRoot() ?: return@postDelayed
-            val stop = find(root) { n -> val d = desc(n); d.isNotEmpty() && !d.contains("responding", true) && STOP_WORDS.containsMatchIn(d) }
+            val stop = find(root) { n -> desc(n).equals("Stop dictation", true) }
+                ?: find(root) { n -> val d = desc(n); d.isNotEmpty() && !d.contains("responding", true) && STOP_WORDS.containsMatchIn(d) }
             if (stop != null) {
                 val ok = click(stop)
                 EventLog.add("essential  tapped \"${desc(stop)}\" to stop voice ok=$ok")
@@ -305,8 +306,10 @@ class EssentialKey(private val svc: AccessibilityService) {
 
     private fun replyBox(root: AccessibilityNodeInfo) = find(root) { n -> n.isEditable }
 
+    private val INVISIBLE = Regex("[\\u200B-\\u200F\\u2060-\\u2064\\uFEFF]")
+
     private fun boxText(box: AccessibilityNodeInfo): String =
-        if (box.isShowingHintText) "" else (box.text ?: "").toString().trim()
+        if (box.isShowingHintText) "" else (box.text ?: "").toString().replace(INVISIBLE, "").trim()
 
     /** Waits for Claude to finish turning speech into text, then acts on it. */
     private fun finishDictation(tries: Int) {
@@ -379,7 +382,7 @@ class EssentialKey(private val svc: AccessibilityService) {
         }
     }
 
-    private val LOOK = Regex("^\\s*(?:(?:hey|hi|ok|okay|so|right)[\\s,]+)?(?:claude[\\s,.:;!?-]*)?(?:look at (?:this|that)|what(?:'s| is) (?:this|that)|check this(?: out)?|what am i looking at)\\b[\\s,.:;!?-]*(.*)$",
+    private val LOOK = Regex("^\\s*(?:(?:hey|hi|ok|okay|so|right|yeah|yes|yep|um|uh|er|claude)[\\s,.:;!?-]+){0,3}(?:look at (?:this|that)|what(?:'s| is) (?:this|that)|check this(?: out)?|what am i looking at)\\b[\\s,.:;!?-]*(.*)$",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     /** Shares the screenshot plus the question into Claude (a new chat), then taps Send once the image is attached. */

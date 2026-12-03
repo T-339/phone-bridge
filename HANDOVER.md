@@ -131,6 +131,24 @@ WebSocket ping (every 20 s, `BridgeService`) is the knob to turn.
 - Design risk: prompt injection via texts/notifications/web pages; only Claude's "ask before sending" rule guards it.
   Option: an app-side "Allow Claude to send?" confirmation.
 
+## Pico Bridge (headset, built 3 Dec 2026, working)
+Lets Claude manage files and apps on Terry's Pico Neo 3 Link (Pico OS 5.13.7, Android 10) over Wi-Fi, with no laptop needed.
+- **Code:** `pico/` (Kotlin, package `dev.picobridge`, targetSdk 29 with legacy storage, signed with the same release key as Phone Bridge). It's a foreground service holding a WebSocket to the relay, started at boot. Tools are in `Tools.kt`. Slow work (copy, download, backups) runs as jobs.
+- **Relay:** the same `cloudflare/worker.js` is deployed a second time as **pico-bridge** (`wrangler.pico.toml`, `TOOLSET = "pico"`, tool list `cloudflare/pico-tools.json`, secret in the repo secret **PICO_SECRET**). The headset connects to `/phone/<secret>` on pico-bridge.terrygibbs339.workers.dev.
+  - **Deploy:** the pico job runs wrangler directly. wrangler-action's `secrets:` input ignores `--config` and once overwrote the phone relay's secret.
+- **Connector:** "Pico" in Claude.
+- **Build:** `.github/workflows/build-pico.yml` publishes release **pico-latest** (PicoBridge.apk).
+- **First install:** the laptop's `Downloads\PicoBridge\install_pico_bridge.bat` (cable). It installs the APK, grants storage, allows install-apps and SYSTEM_ALERT_WINDOW, whitelists battery optimisation, then sets the relay with `am start --es relay`. That folder also holds secret.txt and the connector URL. Never read those into chat context.
+- **Updating:** after the first install, Pico Bridge can update itself. Run `install_apk` with url `https://github.com/T-339/phone-bridge/releases/download/pico-latest/PicoBridge.apk`; Terry may need to tap Install in the headset.
+- **Safety:**
+  - delete, uninstall_app and restore_saves need confirmed=true, and only after Terry agrees.
+  - Main folders are refused, and paths are limited to /sdcard.
+  - Never re-sign, patch or crack others' games (PP Stuff Tool's piracy features are off-limits).
+- **Tested 3 Dec:** all file tools, jobs, backup_saves, find_old_obb and delete work. The install from a URL (Big Screen 0.1.10) worked.
+  - Freed about 10 GB of leftover OBB data (DocumentsPlus, beatsabercopy, old BattleTalent main.67).
+  - Beat Saber saves are backed up in /sdcard/PicoBridge/Saves.
+- **Known:** the connection drops for about 10 s when the headset wakes or sleeps; just retry.
+
 ## Plans
 - From the Mika review (1 Dec): next candidates are direct phone-data reading (notifications, SMS, calendar,
   contacts, call log, device status), scroll-until-found / read-a-long-list helpers, and "look at this" (done 1 Dec). Rejected: Mika's background virtual screen (needs wireless debugging = Wi-Fi; user is

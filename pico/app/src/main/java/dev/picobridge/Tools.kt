@@ -210,6 +210,7 @@ class Tools(private val c: Context) {
         @Volatile var result = ""
         @Volatile var cancelled = false
         val started = System.currentTimeMillis()
+        @Volatile var finished = 0L
     }
 
     private val jobs = ConcurrentHashMap<Int, Job>()
@@ -227,6 +228,7 @@ class Tools(private val c: Context) {
             } catch (e: Throwable) {
                 job.state = "failed"; job.result = e.message ?: e.javaClass.simpleName
             }
+            job.finished = System.currentTimeMillis()
         }
         return "Started job ${job.id}: $title${if (total > 0) " (${size(total)})" else ""}. Check progress with jobs."
     }
@@ -237,7 +239,7 @@ class Tools(private val c: Context) {
         if (jobs.isEmpty()) return "No jobs since Pico Bridge started.$tail"
         return jobs.values.sortedByDescending { it.id }.take(15).joinToString("\n") { j ->
             val pct = if (j.total > 0) " ${(j.done.get() * 100 / j.total).coerceAtMost(100)}%" else ""
-            val secs = (System.currentTimeMillis() - j.started) / 1000
+            val secs = ((if (j.finished > 0) j.finished else System.currentTimeMillis()) - j.started) / 1000
             "#${j.id} ${j.state}$pct  ${j.title}  (${size(j.done.get())}${if (j.total > 0) " of ${size(j.total)}" else ""}, ${secs}s)" +
                 if (j.result.isNotEmpty()) "\n    ${j.result}" else ""
         } + tail

@@ -137,6 +137,10 @@ class MainActivity : Activity() {
             "\"Lock phone\" tile to Quick Settings (pull down twice, tap the pencil). " +
             "When Claude needs the phone and the screen is off, it turns the screen on, unless the phone is properly locked.")
         button("Lock now") { LockNow.lock(this) }
+        button("Cast screen to Big Screen (Pico) / stop") {
+            if (CastService.running) stopService(android.content.Intent(this, CastService::class.java))
+            else startActivity(android.content.Intent(this, CastActivity::class.java))
+        }
 
         label("6. Phone data", bold = true)
         label("Lets Claude read your notifications, texts, call log, contacts and calendar without opening apps. " +

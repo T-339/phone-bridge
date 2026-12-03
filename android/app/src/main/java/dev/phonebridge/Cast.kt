@@ -321,6 +321,7 @@ class CastService : Service() {
             setInteger(MediaFormat.KEY_FRAME_RATE, 60)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)   // keep sending when the screen is still
+            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, 60f)   // the phone screen runs at 120 Hz: send an even 60
             setInteger(MediaFormat.KEY_PRIORITY, 0)
             setInteger(MediaFormat.KEY_LATENCY, 1)
             setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)

@@ -1,4 +1,4 @@
-# Second deployment of the same relay for Pico Bridge (headset). Deployed by .github/workflows/deploy-cloudflare.yml.
+# Second deployment of the same relay for Pico Bridge (headset); secret = PICO_SECRET. Deployed by .github/workflows/deploy-cloudflare.yml.
 name = "pico-bridge"
 main = "worker.js"
 compatibility_date = "2025-09-01"

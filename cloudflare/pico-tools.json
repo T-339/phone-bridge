@@ -26,6 +26,26 @@
    }
   },
   {
+   "name": "view_media",
+   "description": "Look at a picture or video on the headset (e.g. a screenshot in /sdcard/Pictures/Screenshots or a screen recording in /sdcard/Movies/ScreenRecording). For a video, returns one frame: at 'seconds', or the middle by default.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Path in the headset's shared storage"
+     },
+     "seconds": {
+      "type": "number",
+      "description": "For videos: which moment to show"
+     }
+    },
+    "required": [
+     "path"
+    ]
+   }
+  },
+  {
    "name": "read_text",
    "description": "Read a small text file (up to 200 KB), e.g. a config or log.",
    "inputSchema": {

@@ -149,7 +149,13 @@ class BridgeService : Service() {
             setStatus("Claude: $tool")
             val out = holdingWake { tools.run(tool, args) }
             setStatus("Connected – Claude can manage this headset")
-            JSONObject().put("id", id).put("ok", true).put("text", out).toString()
+            val reply = JSONObject().put("id", id).put("ok", true)
+            if (out is Tools.Picture) {
+                reply.put("text", out.text)
+                    .put("image", android.util.Base64.encodeToString(out.jpeg, android.util.Base64.NO_WRAP))
+                    .put("mime", "image/jpeg")
+            } else reply.put("text", out.toString())
+            reply.toString()
         } catch (e: Throwable) {
             Log.w(TAG, "tool failed", e)
             JSONObject().put("id", id).put("ok", false).put("error", e.message ?: e.javaClass.simpleName).toString()

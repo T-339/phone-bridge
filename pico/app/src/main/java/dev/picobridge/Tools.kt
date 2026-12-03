@@ -39,7 +39,11 @@ class Tools(private val c: Context) {
     private val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.UK)
     private val http = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
 
-    fun run(tool: String, a: JSONObject): String = when (tool) {
+    /** A tool answer that includes a picture for Claude to look at. */
+    class Picture(val text: String, val jpeg: ByteArray)
+
+    fun run(tool: String, a: JSONObject): Any = when (tool) {
+        "view_media" -> viewMedia(a.getString("path"), a.optDouble("seconds", -1.0))
         "headset_status" -> statusJson().toString(2)
         "list_files" -> listFiles(a.optString("path", "/sdcard"), a.optBoolean("folder_sizes", false))
         "read_text" -> readText(a.getString("path"))
@@ -397,6 +401,41 @@ class Tools(private val c: Context) {
         }
         return if (out.isEmpty()) "No leftover OBB data found."
         else "Leftover OBB data (${size(total)}). Ask the user before deleting any of it with delete:\n" + out.joinToString("\n")
+    }
+
+    // ---------- looking at screenshots and recordings ----------
+
+    /** Returns a picture (or one frame of a video) from the headset, scaled down, for Claude to look at. */
+    private fun viewMedia(path: String, seconds: Double): Picture {
+        val file = f(path)
+        if (!file.isFile) throw IllegalArgumentException("Not found: ${show(file)}")
+        val ext = file.name.substringAfterLast('.', "").lowercase()
+        var note: String
+        val bmp: android.graphics.Bitmap = if (ext in setOf("mp4", "mkv", "webm", "3gp", "mov")) {
+            val r = android.media.MediaMetadataRetriever()
+            try {
+                r.setDataSource(file.path)
+                val durMs = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                val atMs = if (seconds >= 0) (seconds * 1000).toLong().coerceIn(0, durMs) else durMs / 2
+                note = "Frame at %.1f s of a %.1f s video (${show(file)}).".format(atMs / 1000.0, durMs / 1000.0)
+                r.getFrameAtTime(atMs * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: throw IllegalStateException("Couldn't read a frame from ${show(file)}")
+            } finally { r.release() }
+        } else {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.path, o)
+            if (o.outWidth <= 0) throw IllegalArgumentException("${show(file)} isn't a picture or video")
+            var sample = 1
+            while (o.outWidth / sample > 3200 || o.outHeight / sample > 3200) sample *= 2
+            note = "${show(file)} (${o.outWidth}x${o.outHeight})."
+            android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: throw IllegalStateException("Couldn't read ${show(file)}")
+        }
+        val scale = minOf(1f, 1600f / maxOf(bmp.width, bmp.height))
+        val small = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
+        val out = java.io.ByteArrayOutputStream()
+        small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
+        return Picture(note, out.toByteArray())
     }
 
     // ---------- save games ----------

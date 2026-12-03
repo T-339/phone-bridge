@@ -149,6 +149,17 @@ Lets Claude manage files and apps on Terry's Pico Neo 3 Link (Pico OS 5.13.7, An
   - Beat Saber saves are backed up in /sdcard/PicoBridge/Saves.
 - **Known:** the connection drops for about 10 s when the headset wakes or sleeps; just retry.
 
+## Cast to Big Screen (built 3 Dec 2026, not yet tested)
+- **What it does:** streams the phone's screen and sound over Wi-Fi into the Big Screen app on the Pico. Big Screen shows it like capture-card video, so glow and AI 3D work on it too.
+- **Phone side (`Cast.kt`):** MediaProjection, H.264 (12 Mbps, 1920 on the long side, follows rotation) plus playback-capture PCM. It finds Big Screen through NSD (`_bigscreen._tcp`, port 47900). Optional `?host=` override.
+  - **Start:** the app button, the "Cast to Big Screen" quick-settings tile, or `open_url phonebridge://cast`. Android then asks to share the screen; Claude may tap "Start" for Terry.
+  - **Stop:** the notification, the tile, or `phonebridge://cast/stop`.
+- **Headset side:** `NetCast.java` in T-339/pico-big-screen. Big Screen must be open; the phone takes over as the video source while it's sending.
+- **Known limits:**
+  - DRM apps (Netflix, Disney+) show black.
+  - Some apps block sound capture.
+  - The phone still plays its own sound.
+
 ## Plans
 - From the Mika review (1 Dec): next candidates are direct phone-data reading (notifications, SMS, calendar,
   contacts, call log, device status), scroll-until-found / read-a-long-list helpers, and "look at this" (done 1 Dec). Rejected: Mika's background virtual screen (needs wireless debugging = Wi-Fi; user is

@@ -3,16 +3,25 @@
 //   /mcp/<secret>    MCP endpoint (streamable HTTP, JSON responses) for Claude
 // One Durable Object holds the phone's socket and forwards tool calls to it.
 import { DurableObject } from "cloudflare:workers";
-import spec from "./tools.json";
+import phoneSpec from "./tools.json";
+import picoSpec from "./pico-tools.json";
 
+// One codebase, two deployments: "phone-bridge" (default) and "pico-bridge" (TOOLSET = "pico" in wrangler.pico.toml).
 const CALL_TIMEOUT_MS = 45000;
-const TOOL_NAMES = new Set(spec.tools.map((t) => t.name));
+const SETS = {
+  phone: { spec: phoneSpec, server: "phone-bridge", device: "phone",
+           app: "the Phone Bridge app on the phone (accessibility service on, internet available)" },
+  pico: { spec: picoSpec, server: "pico-bridge", device: "headset",
+          app: "Pico Bridge on the headset (it must be switched on, awake enough to keep Wi-Fi, and the app turned on)" },
+};
+for (const s of Object.values(SETS)) s.names = new Set(s.spec.tools.map((t) => t.name));
+const setFor = (env) => SETS[env.TOOLSET] || SETS.phone;
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const [, kind, secret] = url.pathname.split("/");
-    if (url.pathname === "/") return new Response("phone-bridge relay ok\n");
+    if (url.pathname === "/") return new Response(`${setFor(env).server} relay ok\n`);
     if (!env.BRIDGE_SECRET || env.BRIDGE_SECRET.length < 16 || secret !== env.BRIDGE_SECRET ||
         (kind !== "phone" && kind !== "mcp")) {
       return new Response("Not found", { status: 404 });
@@ -32,6 +41,7 @@ export class Bridge extends DurableObject {
     super(ctx, env);
     this.pending = new Map();
     this.nextId = 1;
+    this.set = setFor(env);
   }
 
   async fetch(request) {
@@ -69,11 +79,11 @@ export class Bridge extends DurableObject {
   }
 
   async webSocketClose(ws) {
-    if (!this.phone()) this.failAll("The phone disconnected during the call.");
+    if (!this.phone()) this.failAll(`The ${this.set.device} disconnected during the call.`);
   }
 
   async webSocketError(ws) {
-    if (!this.phone()) this.failAll("The phone connection failed during the call.");
+    if (!this.phone()) this.failAll(`The ${this.set.device} connection failed during the call.`);
   }
 
   failAll(reason) {
@@ -85,13 +95,13 @@ export class Bridge extends DurableObject {
     const ws = this.phone();
     if (!ws) {
       return Promise.resolve({ ok: false, local: true,
-        error: "The phone is not connected to the relay. Check the Phone Bridge app on the phone (accessibility service on, internet available)." });
+        error: `The ${this.set.device} is not connected to the relay. Check ${this.set.app}.` });
     }
     const id = this.nextId++;
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        resolve({ id, ok: false, local: true, error: `The phone did not answer within ${CALL_TIMEOUT_MS / 1000}s.` });
+        resolve({ id, ok: false, local: true, error: `The ${this.set.device} did not answer within ${CALL_TIMEOUT_MS / 1000}s.` });
       }, CALL_TIMEOUT_MS);
       this.pending.set(id, { resolve, timer });
       ws.send(JSON.stringify({ id, tool, args }));
@@ -106,10 +116,10 @@ export class Bridge extends DurableObject {
       await new Promise((r) => setTimeout(r, secs * 1000));
       return textResult(`Waited ${secs.toFixed(1)} s.`);
     }
-    if (!TOOL_NAMES.has(name)) return textResult(`Unknown tool: ${name}`, true);
+    if (!this.set.names.has(name)) return textResult(`Unknown tool: ${name}`, true);
     const reply = await this.callPhone(name, args);
     if (!reply.ok) {
-      return textResult(reply.local ? reply.error : `Phone error: ${reply.error || "unknown"}`, true);
+      return textResult(reply.local ? reply.error : `${this.set.device === "phone" ? "Phone" : "Headset"} error: ${reply.error || "unknown"}`, true);
     }
     const content = [];
     if (reply.text) content.push({ type: "text", text: reply.text });
@@ -128,12 +138,12 @@ export class Bridge extends DurableObject {
         result = {
           protocolVersion: params.protocolVersion || "2025-06-18",
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "phone-bridge", version: "0.1.0" },
-          instructions: spec.instructions,
+          serverInfo: { name: this.set.server, version: "0.1.0" },
+          instructions: this.set.spec.instructions,
         };
         break;
       case "ping": result = {}; break;
-      case "tools/list": result = { tools: spec.tools }; break;
+      case "tools/list": result = { tools: this.set.spec.tools }; break;
       case "tools/call": result = await this.runTool(params.name, params.arguments || {}); break;
       default:
         return { jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } };

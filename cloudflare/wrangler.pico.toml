@@ -1,0 +1,16 @@
+# Second deployment of the same relay for Pico Bridge (headset). Deployed by .github/workflows/deploy-cloudflare.yml.
+name = "pico-bridge"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[vars]
+TOOLSET = "pico"
+
+[[durable_objects.bindings]]
+name = "BRIDGE"
+class_name = "Bridge"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Bridge"]

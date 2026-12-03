@@ -1,0 +1,317 @@
+{
+ "tools": [
+  {
+   "name": "headset_status",
+   "description": "Check the Pico headset is connected; get battery, Wi-Fi, free storage, and whether storage and install permissions are granted.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "list_files",
+   "description": "List a folder in the headset's shared storage (/sdcard). Optionally total each subfolder's size.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Folder, default /sdcard"
+     },
+     "folder_sizes": {
+      "type": "boolean",
+      "description": "Also total the size of each subfolder (slower)"
+     }
+    }
+   }
+  },
+  {
+   "name": "read_text",
+   "description": "Read a small text file (up to 200 KB), e.g. a config or log.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Path in the headset's shared storage, e.g. /sdcard/Download/game.apk"
+     }
+    },
+    "required": [
+     "path"
+    ]
+   }
+  },
+  {
+   "name": "make_folder",
+   "description": "Create a folder (and any missing parents).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Path in the headset's shared storage, e.g. /sdcard/Download/game.apk"
+     }
+    },
+    "required": [
+     "path"
+    ]
+   }
+  },
+  {
+   "name": "move",
+   "description": "Move or rename a file or folder. If 'to' is an existing folder, the item goes inside it.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string",
+      "description": "Path in the headset's shared storage, e.g. /sdcard/Download/game.apk"
+     },
+     "to": {
+      "type": "string",
+      "description": "Path in the headset's shared storage, e.g. /sdcard/Download/game.apk"
+     }
+    },
+    "required": [
+     "from",
+     "to"
+    ]
+   }
+  },
+  {
+   "name": "copy",
+   "description": "Copy a file or folder (runs as a background job; check with jobs).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string",
+      "description": "Path in the headset's shared storage, e.g. /sdcard/Download/game.apk"
+     },
+     "to": {
+      "type": "string",
+      "description": "Path in the headset's shared storage, e.g. /sdcard/Download/game.apk"
+     }
+    },
+    "required": [
+     "from",
+     "to"
+    ]
+   }
+  },
+  {
+   "name": "delete",
+   "description": "Delete a file or folder. The first call only reports what would be deleted and its size; ask the user, then call again with confirmed=true. Main folders (Android, Download, DCIM\u2026) are refused.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Path in the headset's shared storage, e.g. /sdcard/Download/game.apk"
+     },
+     "confirmed": {
+      "type": "boolean",
+      "description": "True only after the user agreed in this conversation"
+     }
+    },
+    "required": [
+     "path"
+    ]
+   }
+  },
+  {
+   "name": "download",
+   "description": "Download a file from a link into a headset folder (background job; check with jobs).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "http(s) link"
+     },
+     "folder": {
+      "type": "string",
+      "description": "Destination folder, default /sdcard/Download"
+     },
+     "name": {
+      "type": "string",
+      "description": "File name to save as (optional)"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  },
+  {
+   "name": "install_apk",
+   "description": "Install an APK on the headset, from a file already on it (path) or a link (url; downloaded first as a job). Optionally copies a folder of .obb files into Android/obb/<package> first. Android then shows its Install prompt in the headset: the user must put the headset on and tap Install. Check the result with jobs or list_apps.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Path in the headset's shared storage, e.g. /sdcard/Download/game.apk"
+     },
+     "url": {
+      "type": "string",
+      "description": "http(s) link to an .apk"
+     },
+     "obb_folder": {
+      "type": "string",
+      "description": "Folder on the headset holding the game's .obb files (optional)"
+     }
+    }
+   }
+  },
+  {
+   "name": "jobs",
+   "description": "Progress and results of background jobs (copies, downloads, backups) and recent install/uninstall results.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "list_apps",
+   "description": "List installed apps with their storage use (app + OBB data + other data), biggest first. Use to find what to clear when space is short.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "sort": {
+      "type": "string",
+      "enum": [
+       "size",
+       "name"
+      ]
+     },
+     "include_system": {
+      "type": "boolean",
+      "description": "Include built-in system apps"
+     },
+     "query": {
+      "type": "string",
+      "description": "Only apps whose name or package contains this"
+     }
+    }
+   }
+  },
+  {
+   "name": "open_app",
+   "description": "Open an installed app on the headset by package name.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "package": {
+      "type": "string",
+      "description": "Package name, from list_apps"
+     }
+    },
+    "required": [
+     "package"
+    ]
+   }
+  },
+  {
+   "name": "uninstall_app",
+   "description": "Uninstall an app. The first call only reports its size; ask the user (offer backup_saves first), then call again with confirmed=true. The user then confirms in the headset.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "package": {
+      "type": "string",
+      "description": "Package name"
+     },
+     "confirmed": {
+      "type": "boolean",
+      "description": "True only after the user agreed in this conversation"
+     }
+    },
+    "required": [
+     "package"
+    ]
+   }
+  },
+  {
+   "name": "backup_app",
+   "description": "Copy an installed app's APK (and OBB data) to /sdcard/PicoBridge/Backups so it can be reinstalled later (background job).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "package": {
+      "type": "string",
+      "description": "Package name"
+     },
+     "include_obb": {
+      "type": "boolean",
+      "description": "Also copy its OBB data (default true)"
+     }
+    },
+    "required": [
+     "package"
+    ]
+   }
+  },
+  {
+   "name": "find_old_obb",
+   "description": "Find OBB data left behind by uninstalled apps or old versions, with sizes. Report to the user; delete only with their agreement.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "backup_saves",
+   "description": "Back up an app's data folder (Android/data/<package>, where most games keep saves) to /sdcard/PicoBridge/Saves/<package>/<date> (background job).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "package": {
+      "type": "string",
+      "description": "Package name"
+     }
+    },
+    "required": [
+     "package"
+    ]
+   }
+  },
+  {
+   "name": "restore_saves",
+   "description": "Restore a save backup over the app's current data. First call lists backups; ask the user, then call again with confirmed=true. Close the game first.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "package": {
+      "type": "string",
+      "description": "Package name"
+     },
+     "backup": {
+      "type": "string",
+      "description": "Backup name (date folder); default the newest"
+     },
+     "confirmed": {
+      "type": "boolean",
+      "description": "True only after the user agreed"
+     }
+    },
+    "required": [
+     "package"
+    ]
+   }
+  },
+  {
+   "name": "wait",
+   "description": "Wait a few seconds (max 20), e.g. while the user taps Install.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "seconds": {
+      "type": "number"
+     }
+    }
+   }
+  }
+ ],
+ "instructions": "Pico Bridge manages files and apps on the user's Pico Neo 3 VR headset (Android 10) over Wi-Fi. Paths are in shared storage (/sdcard/...). Slow work (copy, download, backups) runs as background jobs: start it, then check jobs. Installs and uninstalls need the user to tap the prompt inside the headset, so tell them when to put it on. Always ask the user before delete, uninstall_app or restore_saves with confirmed=true. Only install apps the user owns or chose; never re-sign, patch or crack other people's games."
+}

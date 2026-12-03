@@ -47,3 +47,45 @@ jobs:
           echo "Relay deployed at: ${{ steps.deploy.outputs.deployment-url }}"
           echo "App URL:       wss://<that host>/phone/<your BRIDGE_SECRET>"
           echo "Claude URL:    https://<that host>/mcp/<your BRIDGE_SECRET>"
+
+  deploy-pico:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secrets are set
+        id: check
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          S: ${{ secrets.PICO_SECRET }}
+        run: |
+          if [ -z "$T" ] || [ -z "$A" ] || [ -z "$S" ]; then
+            echo "Add the PICO_SECRET repo secret to deploy the Pico Bridge relay."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ok == 'true'
+
+      - name: Deploy pico-bridge
+        id: deploy
+        if: steps.check.outputs.ok == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloudflare
+          wranglerVersion: "4"
+          command: deploy --config wrangler.pico.toml
+          secrets: |
+            BRIDGE_SECRET
+        env:
+          BRIDGE_SECRET: ${{ secrets.PICO_SECRET }}
+
+      - name: Show address (the secret part is NOT printed)
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          echo "Pico relay deployed at: ${{ steps.deploy.outputs.deployment-url }}"
+          echo "Headset URL: wss://<that host>/phone/<your PICO_SECRET>"
+          echo "Claude URL:  https://<that host>/mcp/<your PICO_SECRET>"

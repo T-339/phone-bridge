@@ -68,24 +68,22 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.check.outputs.ok == 'true'
 
+      # Run wrangler directly: wrangler-action's "secrets:" input ignores --config and would overwrite phone-bridge's secret.
       - name: Deploy pico-bridge
-        id: deploy
         if: steps.check.outputs.ok == 'true'
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: cloudflare
-          wranglerVersion: "4"
-          command: deploy --config wrangler.pico.toml
-          secrets: |
-            BRIDGE_SECRET
+        working-directory: cloudflare
         env:
-          BRIDGE_SECRET: ${{ secrets.PICO_SECRET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PICO_SECRET: ${{ secrets.PICO_SECRET }}
+        run: |
+          npm install -g wrangler@4 >/dev/null
+          wrangler deploy --config wrangler.pico.toml
+          printf '%s' "$PICO_SECRET" | wrangler secret put BRIDGE_SECRET --config wrangler.pico.toml
 
       - name: Show address (the secret part is NOT printed)
         if: steps.check.outputs.ok == 'true'
         run: |
-          echo "Pico relay deployed at: ${{ steps.deploy.outputs.deployment-url }}"
+          echo "Pico relay deployed at: https://pico-bridge.terrygibbs339.workers.dev"
           echo "Headset URL: wss://<that host>/phone/<your PICO_SECRET>"
           echo "Claude URL:  https://<that host>/mcp/<your PICO_SECRET>"

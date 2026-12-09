@@ -64,6 +64,14 @@ Claude can operate the phone remotely, and the Essential Key feature is built on
 Battery: Phone Bridge used under 1% of the battery since the last full charge, with nearly two hours of
 background running.
 
+## Two weeks of daily use (25 Nov to 9 Dec 2026)
+
+- **Used every day.** With the screen off and Claude listening, the author kept software projects moving
+  while at work and while looking after the kids: press, talk, press, phone back in the pocket.
+- **Accidental presses were harmless.** A couple of pocket presses happened, and nothing came of them.
+- **Voice complements typing rather than replacing it.** Typing is still used when precision matters, but
+  having dictation one press away was described as invaluable.
+
 ## What we found out about the Essential Key
 
 Hopefully these findings are useful to whoever owns the key at Nothing:

@@ -363,14 +363,46 @@ class EssentialKey(private val svc: AccessibilityService) {
         if (m != null) {
             val rest = m.groupValues[2].trim()
             EventLog.add("essential  \"new chat\" -> opening a new chat" + if (rest.isNotEmpty()) " and sending the rest" else ", then listening")
-            setText(box, "")
-            val newBtn = find(root) { n -> desc(n).equals("New session", true) || desc(n).equals("New chat", true) }
-            if (newBtn == null) { EventLog.add("essential  New chat button not found"); dumpButtons(); buzz(false); return }
-            click(newBtn)
-            main.postDelayed({ afterNewChat(rest, 0) }, 600)
+            openNewChat(text, rest, 0)
             return
         }
         send(root)
+    }
+
+    /**
+     * Finds Claude's "New chat" button. Some chat screens (a chat opened from a project or the chat list) have
+     * only "Go back" at the top, so step back (up to 3 times) until the button shows. The dictated text is only
+     * cleared once the button is found; if it never is, the text is left in the box so nothing is lost.
+     */
+    private fun openNewChat(fullText: String, rest: String, backs: Int) {
+        val root = claudeRoot() ?: run { EventLog.add("essential  Claude not in front for new chat"); buzz(false); return }
+        val newBtn = find(root) { n ->
+            val d = desc(n)
+            d.equals("New session", true) || d.equals("New chat", true) || d.equals("Start new chat", true)
+        }
+        if (newBtn != null) {
+            replyBox(root)?.let { setText(it, "") }
+            click(newBtn)
+            if (backs > 0) EventLog.add("essential  found New chat after going back $backs time(s)")
+            main.postDelayed({ afterNewChat(rest, 0) }, 600)
+            return
+        }
+        val back = find(root) { n ->
+            val d = desc(n)
+            d.equals("Go back", true) || d.equals("Navigate up", true) || d.equals("Back", true)
+        }
+        if (back != null && backs < 3) {
+            // Keep the words safe before leaving this screen: the box may not survive going back.
+            if (backs == 0) replyBox(root)?.let { setText(it, "") }
+            click(back)
+            main.postDelayed({ openNewChat(fullText, rest, backs + 1) }, 500)
+            return
+        }
+        EventLog.add("essential  New chat button not found")
+        dumpButtons()
+        // Put the words back where the user can see them, so nothing is lost.
+        replyBox(root)?.let { setText(it, fullText) }
+        buzz(false)
     }
 
     private fun afterNewChat(rest: String, tries: Int) {

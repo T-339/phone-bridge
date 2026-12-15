@@ -106,8 +106,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshStatus() {
-        status.text = if (File(filesDir, "bg.jpg").exists()) "Picture ready. Tap \"Set as wallpaper\" if you haven't yet."
-        else "No picture yet."
+        val err = File(filesDir, "error.txt")
+        val errText = if (err.exists()) "\n\nLast tunnel error:\n" + err.readText().take(700) else ""
+        status.text = (if (File(filesDir, "bg.jpg").exists()) "Picture ready. Tap \"Set as wallpaper\" if you haven't yet."
+        else "No picture yet.") + errText
     }
 
     private fun hasStorageAccess(): Boolean =

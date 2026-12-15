@@ -34,6 +34,24 @@ import kotlin.math.min
  */
 class TunnelWallpaperService : WallpaperService() {
 
+    override fun onCreate() {
+        super.onCreate()
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { th, e ->
+            recordError("crash on ${th.name}", e)
+            prev?.uncaughtException(th, e)
+        }
+    }
+
+    fun recordError(where: String, e: Throwable) {
+        try {
+            java.io.File(filesDir, "error.txt").writeText(
+                java.util.Date().toString() + " " + where + "\n" + Log.getStackTraceString(e).take(1500)
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
     override fun onCreateEngine(): Engine = TunnelEngine()
 
     inner class TunnelEngine : Engine(), SensorEventListener, Choreographer.FrameCallback {
@@ -82,6 +100,14 @@ class TunnelWallpaperService : WallpaperService() {
         private var sinceFlare = 0f
         private var testKind = 1
 
+        private fun safe(where: String, block: () -> Unit) {
+            try {
+                block()
+            } catch (t: Throwable) {
+                recordError(where, t)
+            }
+        }
+
         private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 "strength", "invert" -> handler?.post { readSettings() }
@@ -113,7 +139,7 @@ class TunnelWallpaperService : WallpaperService() {
             handler?.post {
                 running = false
                 choreographer?.removeFrameCallback(this)
-                teardownEgl()
+                safe("teardown") { teardownEgl() }
                 latch.countDown()
             }
             latch.await(1, TimeUnit.SECONDS)
@@ -127,10 +153,12 @@ class TunnelWallpaperService : WallpaperService() {
             super.onSurfaceChanged(holder, format, width, height)
             val surface = holder.surface
             handler?.post {
-                w = width
-                h = height
-                surfaceOk = setupEgl(surface)
-                updateRunning()
+                safe("surfaceChanged") {
+                    w = width
+                    h = height
+                    surfaceOk = setupEgl(surface)
+                    updateRunning()
+                }
             }
         }
 
@@ -139,7 +167,7 @@ class TunnelWallpaperService : WallpaperService() {
             handler?.post {
                 surfaceOk = false
                 updateRunning()
-                destroyEglSurface()
+                safe("destroySurface") { destroyEglSurface() }
                 latch.countDown()
             }
             latch.await(1, TimeUnit.SECONDS)
@@ -151,11 +179,11 @@ class TunnelWallpaperService : WallpaperService() {
                 this.visible = visible
                 if (visible) {
                     lastSensorT = 0L
-                    gyro?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
+                    safe("sensor") { gyro?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) } }
                 } else {
                     sm.unregisterListener(this)
                 }
-                updateRunning()
+                safe("visibility") { updateRunning() }
             }
         }
 
@@ -269,7 +297,9 @@ class TunnelWallpaperService : WallpaperService() {
 
         // ---- per-frame ----
 
-        override fun doFrame(frameTimeNanos: Long) {
+        override fun doFrame(frameTimeNanos: Long) = safe("doFrame") { doFrameInner(frameTimeNanos) }
+
+        private fun doFrameInner(frameTimeNanos: Long) {
             if (!running) return
             choreographer?.postFrameCallback(this)
             if (lastDrawNs != 0L && frameTimeNanos - lastDrawNs < 30_000_000L) return  // about 30 fps

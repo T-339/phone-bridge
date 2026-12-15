@@ -22,7 +22,7 @@ Goal: a live wallpaper for the user's Nothing phone. The background picture shif
 
 ## Update: picture wallpaper built and installed; now the "Orange Code Tunnel" live wallpaper
 - Picture parallax (ParallaxWallpaperService) works and is installed on the phone.
-- New: `TunnelWallpaperService` draws a warm-orange code-rain tunnel in real time with a shader (`app/src/main/assets/tunnel.vert/.frag`, GLES 2.0 via EGL14, about 30 fps, 60% resolution, runs only while visible). Inspired by a first-person corridor walk video and a green digital-rain tunnel still the user supplied.
+- New: `TunnelWallpaperService` draws a warm-orange code-rain tunnel in real time with a shader (`app/src/main/assets/tunnel.vert/.frag`, GLES 2.0 via EGL14, about 30 fps, full resolution (setFixedSize crashes on the Nothing phone, do not use it), runs only while visible). Inspired by a first-person corridor walk video and a green digital-rain tunnel still the user supplied.
 - Why a shader and not a baked video: it never loops (scroll and rain are periodic, so no seam), flares are random so they never repeat, and tilt moves the vanishing point for real 3D parallax.
 - Rare flares: electrical bursts (0.8 s) and solar eruptions (4 s), off centre. About one every 75 s on average, min 12 s apart, 28% eruptions (see `update()`). "Show me a flare" button in the app triggers one (alternates kinds).
 - Test the shader on the workspace without a phone: `pip install moderngl`, create an EGL standalone context, and prepend `#version 100` to the shader files (this is what preview.py did). Mesa llvmpipe is installed.

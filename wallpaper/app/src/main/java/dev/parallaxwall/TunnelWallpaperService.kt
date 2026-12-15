@@ -124,11 +124,6 @@ class TunnelWallpaperService : WallpaperService() {
             thread = t
             handler = Handler(t.looper).also { it.post { choreographer = Choreographer.getInstance() } }
             readSettings()
-            // Draw at about 60% resolution: it is a soft background, and it saves battery.
-            val dm = resources.displayMetrics
-            val sw = min(dm.widthPixels, dm.heightPixels)
-            val sh = max(dm.widthPixels, dm.heightPixels)
-            surfaceHolder.setFixedSize((sw * 0.6f).toInt(), (sh * 0.6f).toInt())
             prefs.registerOnSharedPreferenceChangeListener(listener)
         }
 

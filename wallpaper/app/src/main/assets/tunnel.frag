@@ -69,15 +69,28 @@ vec4 pipes(float lat, float zz, float c0, float spacing, float seed, float rs) {
         float fi = float(i);
         float c = c0 + (fi - 1.0) * spacing + (hash(vec2(seed + fi * 5.1, 2.7)) - 0.5) * 0.16;
         float r = (0.05 + 0.06 * hash(vec2(seed + fi * 3.3, 9.1))) * rs;
-        float fl = 1.0 - smoothstep(0.03, 0.07, fract((zz + fi * 0.35) / 1.4));   // flange rings every 1.4
-        float dy = (lat - c) / (r * (1.0 + 0.4 * fl));
+        float fl = 1.0 - smoothstep(0.03, 0.06, fract((zz + fi * 0.35) / 1.4));    // bolted flanges every 1.4
+        float br = 1.0 - smoothstep(0.025, 0.04, fract((zz + 0.7 + fi * 0.5) / 1.75)); // support clamps every 1.75
+        float m = 1.0 + 0.35 * fl + 0.28 * br;
+        float dy = (lat - c) / (r * m);
         if (abs(dy) < 1.0) {
             float nz = sqrt(1.0 - dy * dy);
             float spec = pow(max(1.0 - abs(dy + 0.4) * 2.4, 0.0), 3.0);
-            vec3 pc = vec3(0.9, 0.38, 0.08) * (0.04 + 0.20 * nz * nz)
-                    + vec3(1.0, 0.75, 0.45) * spec * 0.5
-                    + vec3(1.0, 0.45, 0.1) * fl * 0.2;
-            float cov = 1.0 - smoothstep(0.88, 1.0, abs(dy));
+            float rim = smoothstep(0.55, 0.97, abs(dy));
+            vec3 body = vec3(0.16, 0.075, 0.03) * (0.2 + 0.8 * nz * nz) + vec3(1.0, 0.7, 0.4) * spec * 0.5;
+            if (i == 1) {                                                           // insulated pipe: wrapped in bands
+                float band = step(fract(zz / 0.35), 0.07);
+                body *= 1.0 - 0.6 * band;
+                body += vec3(0.5, 0.25, 0.08) * 0.12 * nz;
+            }
+            if (i == 2) {                                                           // painted identification band
+                float tag = step(fract(zz / 3.5 + 0.3), 0.05);
+                body = mix(body, vec3(1.0, 0.5, 0.1) * (0.18 + 0.4 * nz), tag);
+            }
+            vec3 fit = vec3(0.05, 0.03, 0.02) + vec3(1.0, 0.5, 0.15) * rim * 0.55;  // flanges and clamps: dark steel with a lit edge
+            vec3 pc = mix(body, fit, max(fl, br));
+            pc += vec3(1.0, 0.45, 0.1) * rim * 0.18;
+            float cov = 1.0 - smoothstep(0.9, 1.0, abs(dy));
             res = mix(res, vec4(pc, 1.0), cov);
         }
     }
@@ -122,25 +135,46 @@ void main() {
     vec3 surf = cellColor(face, colI, rowI, f, R, detail);
 
     // industrial detail
-    if (kind < 0.5) {                  // walls: pipe runs
+    if (kind < 0.5) {                  // walls: panel seams and pipe runs
+        float seam = step(fract(zz / 1.75), 0.014);
+        surf = mix(surf, vec3(0.02, 0.01, 0.005), seam * 0.8);
+        float lip = step(abs(fract(zz / 1.75) - 0.03), 0.008);
+        surf += vec3(0.6, 0.25, 0.06) * lip * 0.25;
         vec4 pp = pipes(lat, zz, 0.0, 1.0, face * 13.0 + 4.0, 0.95);
         surf = mix(surf, pp.rgb, pp.a);
-    } else if (kind < 1.5) {           // ceiling: pipes and ducts
+    } else if (kind < 1.5) {           // ceiling: light strips, cable tray, pipes
         vec4 pp = pipes(lat, zz, 0.0, 0.62, 29.0, 0.85);
         surf = mix(surf, pp.rgb, pp.a);
-    } else {                           // floor: steel grating with two rails
-        float mesh = max(step(f.x, 0.10), step(f.y, 0.12));
-        surf = mix(surf * 1.25, vec3(0.05, 0.02, 0.006) + surf * 0.15, mesh);
+        float tray = step(0.80, lat) * step(lat, 0.98);                         // cable tray with rungs
+        float rung = step(fract(zz / 0.35), 0.14);
+        float trailEdge = step(abs(lat - 0.80), 0.012) + step(abs(lat - 0.98), 0.012);
+        vec3 trayCol = vec3(0.03, 0.015, 0.008) + vec3(1.0, 0.5, 0.12) * (rung * 0.35 + trailEdge * 0.5);
+        surf = mix(surf, trayCol, tray);
+        float lz = fract((zz - 1.75) / 3.5);                                    // long light fittings
+        float panel = (1.0 - smoothstep(0.05, 0.075, lz)) * (1.0 - smoothstep(0.17, 0.22, abs(lat + 0.0)));
+        surf = mix(surf, vec3(1.0, 0.82, 0.55) * 1.1, panel * 0.9);
+    } else {                           // floor: steel grating, rails, toe plates
+        float bx = fract(lat / 0.05);
+        float bzz = fract(zz / 0.07);
+        float bar = max(step(bx, 0.20), step(bzz, 0.14));
+        float gdet = smoothstep(10.0, 22.0, cellPx);
+        float gm = mix(0.5, bar, gdet);
+        vec3 barCol = vec3(0.5, 0.22, 0.06) * (0.18 + 0.35 * step(bx, 0.08));
+        surf = mix(surf * 1.7, barCol, gm);
         float rd = abs(abs(lat) - 0.62);
         float rail = 1.0 - smoothstep(0.035, 0.045, rd);
-        vec3 rc = vec3(0.9, 0.4, 0.1) * (0.10 + 0.55 * pow(max(1.0 - rd / 0.035, 0.0), 2.0));
+        vec3 rc = vec3(0.9, 0.4, 0.1) * (0.10 + 0.6 * pow(max(1.0 - rd / 0.035, 0.0), 2.0));
         surf = mix(surf, rc, rail);
+        float toe = step(0.90, abs(lat));
+        vec3 tc = vec3(0.05, 0.025, 0.012) + vec3(1.0, 0.45, 0.1) * step(abs(abs(lat) - 0.90), 0.01) * 0.5;
+        surf = mix(surf, tc, toe);
     }
     // cross beams every 3.5 units, in a ring around the tunnel
     float bz = fract(zz / 3.5);
-    float beam = 1.0 - smoothstep(0.035, 0.04, bz);
-    float edgeHi = smoothstep(0.03, 0.04, bz) * (1.0 - smoothstep(0.04, 0.052, bz));
-    surf = mix(surf, vec3(0.10, 0.04, 0.012) + vec3(1.0, 0.5, 0.15) * edgeHi * 0.5, max(beam, edgeHi));
+    float beam = 1.0 - smoothstep(0.052, 0.058, bz);
+    float edgeHi = smoothstep(0.05, 0.058, bz) * (1.0 - smoothstep(0.058, 0.07, bz));
+    float web = step(abs(bz - 0.022), 0.004);
+    surf = mix(surf, vec3(0.07, 0.03, 0.01) + vec3(1.0, 0.5, 0.15) * (edgeHi * 0.55 + web * 0.3), max(beam, edgeHi));
 
     float fade = smoothstep(0.015, 0.16, d) * mix(0.35, 1.0, smoothstep(0.08, 0.6, d));
     vec3 rain = surf;

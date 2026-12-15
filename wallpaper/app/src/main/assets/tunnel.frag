@@ -58,7 +58,30 @@ vec3 cellColor(float face, float col, float row, vec2 f, float R, float detail) 
     float light = trail * 0.85 + head * 0.7 + 0.12;
     vec3 c = mix(vec3(0.42, 0.12, 0.015), vec3(1.0, 0.58, 0.2), clamp(light, 0.0, 1.0)) * light;
     c += vec3(1.0, 0.8, 0.55) * head * 0.55;
-    return c * gm;
+    return c * (gm + 0.55 * exp(-6.0 * dot(f - 0.5, f - 0.5)) * min(light, 1.0));
+}
+
+
+// Pipes running along the tunnel. lat = position across the surface, zz = depth (period 7.0).
+vec4 pipes(float lat, float zz, float c0, float spacing, float seed, float rs) {
+    vec4 res = vec4(0.0);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float c = c0 + (fi - 1.0) * spacing + (hash(vec2(seed + fi * 5.1, 2.7)) - 0.5) * 0.16;
+        float r = (0.05 + 0.06 * hash(vec2(seed + fi * 3.3, 9.1))) * rs;
+        float fl = 1.0 - smoothstep(0.03, 0.07, fract((zz + fi * 0.35) / 1.4));   // flange rings every 1.4
+        float dy = (lat - c) / (r * (1.0 + 0.4 * fl));
+        if (abs(dy) < 1.0) {
+            float nz = sqrt(1.0 - dy * dy);
+            float spec = pow(max(1.0 - abs(dy + 0.4) * 2.4, 0.0), 3.0);
+            vec3 pc = vec3(0.9, 0.38, 0.08) * (0.04 + 0.20 * nz * nz)
+                    + vec3(1.0, 0.75, 0.45) * spec * 0.5
+                    + vec3(1.0, 0.45, 0.1) * fl * 0.2;
+            float cov = 1.0 - smoothstep(0.88, 1.0, abs(dy));
+            res = mix(res, vec4(pc, 1.0), cov);
+        }
+    }
+    return res;
 }
 
 void main() {
@@ -69,6 +92,7 @@ void main() {
     float d = max(tx, ty);
 
     float face; float colI; float rowI; float R; float cellPx; vec2 f;
+    float lat; float zz; float kind;
     if (tx > ty) {                     // side walls: vertical streams
         float z = WT / abs(q.x);
         float yw = q.y * z;
@@ -80,6 +104,7 @@ void main() {
         R = 40.0;
         f = vec2(fract(colF), fract(rowF));
         cellPx = min(CW * tx * tx * WT, RH * tx) * 0.5 * uRes.x;
+        lat = yw; zz = z + uScroll; kind = 0.0;
     } else {                           // floor and ceiling: streams run toward you
         float z = HT / abs(q.y);
         float xw = q.x * z;
@@ -91,11 +116,34 @@ void main() {
         R = 50.0;
         f = vec2(fract(colF), fract(rowF));
         cellPx = min(CW * ty, RH * ty * ty * HT) * 0.5 * uRes.x;
+        lat = xw; zz = z + uScroll; kind = q.y > 0.0 ? 1.0 : 2.0;
     }
     float detail = smoothstep(7.0, 17.0, cellPx);
-    vec3 rain = cellColor(face, colI, rowI, f, R, detail);
+    vec3 surf = cellColor(face, colI, rowI, f, R, detail);
 
-    float fade = smoothstep(0.015, 0.16, d) * mix(0.28, 1.0, smoothstep(0.08, 0.6, d));
+    // industrial detail
+    if (kind < 0.5) {                  // walls: pipe runs
+        vec4 pp = pipes(lat, zz, 0.0, 1.0, face * 13.0 + 4.0, 0.95);
+        surf = mix(surf, pp.rgb, pp.a);
+    } else if (kind < 1.5) {           // ceiling: pipes and ducts
+        vec4 pp = pipes(lat, zz, 0.0, 0.62, 29.0, 0.85);
+        surf = mix(surf, pp.rgb, pp.a);
+    } else {                           // floor: steel grating with two rails
+        float mesh = max(step(f.x, 0.10), step(f.y, 0.12));
+        surf = mix(surf * 1.25, vec3(0.05, 0.02, 0.006) + surf * 0.15, mesh);
+        float rd = abs(abs(lat) - 0.62);
+        float rail = 1.0 - smoothstep(0.035, 0.045, rd);
+        vec3 rc = vec3(0.9, 0.4, 0.1) * (0.10 + 0.55 * pow(max(1.0 - rd / 0.035, 0.0), 2.0));
+        surf = mix(surf, rc, rail);
+    }
+    // cross beams every 3.5 units, in a ring around the tunnel
+    float bz = fract(zz / 3.5);
+    float beam = 1.0 - smoothstep(0.035, 0.04, bz);
+    float edgeHi = smoothstep(0.03, 0.04, bz) * (1.0 - smoothstep(0.04, 0.052, bz));
+    surf = mix(surf, vec3(0.10, 0.04, 0.012) + vec3(1.0, 0.5, 0.15) * edgeHi * 0.5, max(beam, edgeHi));
+
+    float fade = smoothstep(0.015, 0.16, d) * mix(0.35, 1.0, smoothstep(0.08, 0.6, d));
+    vec3 rain = surf;
 
     // flares: electrical bursts and solar eruptions
     vec3 fcol = vec3(0.0);
@@ -142,10 +190,12 @@ void main() {
     }
 
     vec3 col = vec3(0.012, 0.006, 0.002);
-    col += rain * fade * 1.25 * (1.0 + 2.2 * glow);
-    col += vec3(0.5, 0.2, 0.04) * (exp(-d * 8.0) * 0.4 + exp(-d * 3.0) * 0.08);
+    col += vec3(0.9, 0.33, 0.06) * (0.03 + 0.12 * smoothstep(0.0, 0.7, d));          // warm haze
+    col += rain * fade * 1.3 * (1.0 + 2.2 * glow);
+    col += vec3(1.0, 0.42, 0.08) * exp(-sq((d - 0.10) / 0.08)) * 0.22;              // halo round the void
     col += fcol;
-    col *= 1.0 - 0.28 * dot(p / vec2(1.0, 2.2), p / vec2(1.0, 2.2));
+    col *= smoothstep(0.0, 0.07, d);                                                  // black at the vanishing point
+    col *= 1.0 - 0.18 * dot(p / vec2(1.0, 2.2), p / vec2(1.0, 2.2));
     col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
     gl_FragColor = vec4(col, 1.0);
 }

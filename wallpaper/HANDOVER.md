@@ -6,7 +6,7 @@ Goal: a live wallpaper for the user's Nothing phone. The background picture shif
 - `wallpaper/` Gradle project (copied from `pico/`): settings, root build, gradle.properties, `app/build.gradle.kts` (package `dev.parallaxwall`, minSdk 28, targetSdk 34, same signing key + `KEYSTORE_PASS` secret as Pico Bridge, no dependencies).
 - `AndroidManifest.xml` (SettingsActivity launcher + `ParallaxWallpaperService` with BIND_WALLPAPER, MANAGE_EXTERNAL_STORAGE permission), `res/xml/wallpaper.xml`, `strings.xml`.
 
-## Still to do
+## Still to do (items 1-3 written, awaiting first build; remaining: check build, install, test)
 1. `app/src/main/java/dev/parallaxwall/SettingsActivity.kt`: plain `Activity` (no AndroidX), layout built in code:
    - **Use my current wallpaper**: `WallpaperManager.getDrawable()` needs all-files access on Android 13+. If `!Environment.isExternalStorageManager()`, open `Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` (with `package:` uri) and retry in onResume. Must be done BEFORE setting the live wallpaper, because after that getDrawable no longer returns their picture.
    - **Choose a picture**: `ACTION_GET_CONTENT` with `image/*`. Decode with `ImageDecoder` (it handles EXIF rotation), using a software allocator and a target size about 1.3x screen height. Save it as a JPEG to `filesDir/bg.jpg`, then bump the `imageVersion` pref.

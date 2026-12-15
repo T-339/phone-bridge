@@ -3,6 +3,7 @@
 
     <!-- Only needed once, to copy the wallpaper you already have (Android hides it otherwise). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature android:name="android.software.live_wallpaper" android:required="true" />
 
     <application

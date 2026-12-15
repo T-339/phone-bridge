@@ -83,7 +83,12 @@ class SettingsActivity : Activity() {
         })
 
         col.addView(label(""))
-        col.addView(button("2. Set as wallpaper") { setAsWallpaper() })
+        col.addView(button("2. Set picture wallpaper") { setAsWallpaper(ParallaxWallpaperService::class.java) })
+        col.addView(label("Or the live code-rain tunnel (warm orange, with rare random flares):"))
+        col.addView(button("Set code tunnel wallpaper") { setAsWallpaper(TunnelWallpaperService::class.java) })
+        col.addView(button("Show me a flare (tunnel)") {
+            prefs.edit().putLong("flareTest", System.currentTimeMillis()).apply()
+        })
 
         setContentView(ScrollView(this).apply {
             addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -185,8 +190,8 @@ class SettingsActivity : Activity() {
         prefs.edit().putLong("imageVersion", System.currentTimeMillis()).apply()
     }
 
-    private fun setAsWallpaper() {
-        val component = ComponentName(this, ParallaxWallpaperService::class.java)
+    private fun setAsWallpaper(service: Class<*>) {
+        val component = ComponentName(this, service)
         try {
             startActivity(
                 Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)

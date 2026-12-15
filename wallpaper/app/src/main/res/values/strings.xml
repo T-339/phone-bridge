@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">Parallax Wallpaper</string>
     <string name="wallpaper_desc">Your picture sits behind your icons and shifts as you tilt the phone.</string>
+    <string name="tunnel_name">Orange Code Tunnel</string>
+    <string name="tunnel_desc">A warm orange code-rain tunnel with rare flares. It shifts as you tilt the phone.</string>
 </resources>

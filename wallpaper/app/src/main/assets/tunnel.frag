@@ -1,0 +1,151 @@
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+uniform vec2 uRes;
+uniform float uScroll;   // 0..7, wraps seamlessly (forward motion)
+uniform float uU;        // 0..1 over 60 s, wraps seamlessly (rain + glyph flicker)
+uniform vec2 uVP;        // vanishing point shift from tilting the phone
+uniform vec4 uFA[3];     // flares: x, y (tunnel space), age in s, kind (0 none, 1 burst, 2 eruption)
+uniform float uFS[3];    // flare random seeds
+
+const float CW = 0.1;    // glyph column width
+const float RH = 0.14;   // glyph row height (70 columns == 50 rows in depth, so the scroll wraps cleanly)
+const float WT = 1.0;    // tunnel half width
+const float HT = 1.7;    // tunnel half height
+
+float hash(vec2 v) { return fract(sin(dot(v, vec2(12.9898, 78.233))) * 43758.5453); }
+float sq(float x) { return x * x; }
+float hash1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+float vnoise(float x) {
+    float i = floor(x);
+    float f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(hash1(i), hash1(i + 1.0), f);
+}
+
+// A made-up 5x7 dot-matrix glyph (id picks which one). f is the position inside the cell.
+float glyph(vec2 f, float id) {
+    vec2 g = (f - vec2(0.14, 0.08)) / vec2(0.72, 0.84);
+    if (g.x < 0.0 || g.x >= 1.0 || g.y < 0.0 || g.y >= 1.0) return 0.0;
+    vec2 gs = vec2(g.x * 5.0, g.y * 7.0);
+    vec2 s = floor(gs);
+    vec2 fr = fract(gs);
+    float on = step(0.58, hash(vec2(id * 7.31 + s.x * 1.7, s.y * 3.3 + id * 2.9)));
+    float sq = step(0.12, fr.x) * step(fr.x, 0.88) * step(0.12, fr.y) * step(fr.y, 0.88);
+    return on * sq;
+}
+
+// Light for one glyph cell: a falling trail with a bright head. Everything is periodic so it loops forever.
+vec3 cellColor(float face, float col, float row, vec2 f, float R, float detail) {
+    vec2 cid = vec2(col + face * 31.0, 7.3);
+    float hc = hash(cid);
+    float act = step(0.08, hash(vec2(cid.x, 19.1)));
+    float n = 4.0 + floor(hash(vec2(cid.x, 3.7)) * 6.0);      // 4..9 whole cycles per 60 s
+    float phase = fract(n * uU + hc);
+    float dd = mod(phase * R - row, R);                       // rows behind the head
+    float L = 9.0 + hash(vec2(cid.x, 11.9)) * 16.0;
+    float trail = exp(-dd / L * 2.2) * act;
+    float head = (1.0 - smoothstep(0.0, 1.2, dd)) * act;
+
+    float hcell = hash(vec2(col * 1.37 + face * 5.0, row * 2.11));
+    float st = mod(floor(uU * 60.0 + hcell), 60.0);           // each glyph changes about once a second, out of step
+    float id = hash(vec2(col * 3.1 + face * 7.0, row * 1.3 + st * 17.7)) * 50.0;
+    float gm = mix(0.30 + 0.25 * hash(vec2(col, row)), glyph(f, id), detail);
+
+    float light = trail * 0.85 + head * 0.7 + 0.12;
+    vec3 c = mix(vec3(0.42, 0.12, 0.015), vec3(1.0, 0.58, 0.2), clamp(light, 0.0, 1.0)) * light;
+    c += vec3(1.0, 0.8, 0.55) * head * 0.55;
+    return c * gm;
+}
+
+void main() {
+    vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * uRes.x);
+    vec2 q = p - uVP;
+    float tx = abs(q.x) / WT;
+    float ty = abs(q.y) / HT;
+    float d = max(tx, ty);
+
+    float face; float colI; float rowI; float R; float cellPx; vec2 f;
+    if (tx > ty) {                     // side walls: vertical streams
+        float z = WT / abs(q.x);
+        float yw = q.y * z;
+        face = q.x > 0.0 ? 0.0 : 1.0;
+        float colF = (z + uScroll) / CW;
+        float rowF = (HT - yw) / RH;
+        colI = mod(floor(colF), 70.0);
+        rowI = mod(floor(rowF), 40.0);
+        R = 40.0;
+        f = vec2(fract(colF), fract(rowF));
+        cellPx = min(CW * tx * tx * WT, RH * tx) * 0.5 * uRes.x;
+    } else {                           // floor and ceiling: streams run toward you
+        float z = HT / abs(q.y);
+        float xw = q.x * z;
+        face = q.y > 0.0 ? 2.0 : 3.0;
+        float colF = (xw + WT) / CW;
+        float rowF = -(z + uScroll) / RH;
+        colI = floor(colF);
+        rowI = mod(floor(rowF), 50.0);
+        R = 50.0;
+        f = vec2(fract(colF), fract(rowF));
+        cellPx = min(CW * ty, RH * ty * ty * HT) * 0.5 * uRes.x;
+    }
+    float detail = smoothstep(7.0, 17.0, cellPx);
+    vec3 rain = cellColor(face, colI, rowI, f, R, detail);
+
+    float fade = smoothstep(0.015, 0.16, d) * mix(0.28, 1.0, smoothstep(0.08, 0.6, d));
+
+    // flares: electrical bursts and solar eruptions
+    vec3 fcol = vec3(0.0);
+    float glow = 0.0;
+    for (int i = 0; i < 3; i++) {
+        float kind = uFA[i].w;
+        if (kind < 0.5) continue;
+        vec2 dq = q - uFA[i].xy;
+        float r = length(dq);
+        float ang = atan(dq.y, dq.x);
+        float age = uFA[i].z;
+        float sd = uFS[i];
+        if (kind < 1.5) {
+            float t = age / 0.8;
+            if (t < 1.0) {
+                float env = pow(1.0 - t, 1.6);
+                float fl = 0.55 + 0.45 * step(0.45, hash1(floor(age * 45.0) + sd * 9.0));
+                float jag = vnoise(r * 70.0 + sd * 13.0 + floor(age * 28.0) * 3.7) + 0.5 * (vnoise(r * 160.0 + sd * 5.0 + floor(age * 28.0)) - 0.5);
+                float a2 = ang + (jag - 0.5) * 0.30 * min(r * 5.0, 1.0);
+                float u = (a2 * 2.5 + sd * 6.2832) / 3.14159;
+                float angDiff = abs(fract(u + 0.5) - 0.5) * 3.14159 / 2.5;
+                float w = 0.006 + 0.004 * env;
+                float bolt = exp(-sq(r * angDiff / w)) * exp(-r * 3.2) * smoothstep(0.0, 0.03, r);
+                float core = exp(-r * r * 900.0) * 1.8 + exp(-r * r * 60.0) * 0.35;
+                fcol += vec3(1.0, 0.72, 0.38) * env * (bolt * 1.6 + core) * fl;
+                glow += env * exp(-r * r * 5.0) * 0.9 * fl;
+            }
+        } else {
+            float t = age / 4.0;
+            if (t < 1.0) {
+                float env = smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.25, 1.0, t));
+                float core = exp(-r * r * (400.0 - 250.0 * t)) * 1.3;
+                float corona = exp(-r * 2.8) * 0.32;
+                float R0 = 0.05 + 0.32 * pow(t, 0.55);
+                float ring = exp(-sq((r - R0) / 0.014));
+                float a0 = sd * 6.2832;
+                float sector = pow(max(0.5 + 0.5 * cos(ang - a0 + 0.6 * sin(r * 30.0 + age * 2.0)), 0.0), 6.0);
+                float arc = ring * sector * 1.3
+                          + exp(-sq((r - R0 * 0.62) / 0.02)) * pow(max(0.5 + 0.5 * cos(ang - a0 - 0.9), 0.0), 10.0);
+                fcol += env * (vec3(1.0, 0.62, 0.24) * (core + corona + arc) + vec3(1.0, 0.85, 0.6) * core * 0.4);
+                glow += env * exp(-r * r * 2.2) * 1.2;
+            }
+        }
+    }
+
+    vec3 col = vec3(0.012, 0.006, 0.002);
+    col += rain * fade * 1.25 * (1.0 + 2.2 * glow);
+    col += vec3(0.5, 0.2, 0.04) * (exp(-d * 8.0) * 0.4 + exp(-d * 3.0) * 0.08);
+    col += fcol;
+    col *= 1.0 - 0.28 * dot(p / vec2(1.0, 2.2), p / vec2(1.0, 2.2));
+    col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+    gl_FragColor = vec4(col, 1.0);
+}

@@ -29,3 +29,8 @@ Goal: a live wallpaper for the user's Nothing phone. The background picture shif
 - Tilt strength and invert settings are shared with the picture wallpaper.
 - Dec 15 later: tunnel now has industrial detail drawn in the shader (pipes with flanges on walls and ceiling, steel grating floor with two rails, cross-beam rings every 3.5 units), warm orange haze everywhere, bloom around glyphs, and full black only at the vanishing point. All periodic in depth (wrap 7.0; flanges every 1.4, beams every 3.5). Pipe size/brightness constants are in `pipes()` and its two call sites; `preview.py` approach (moderngl + `#version 100`) is the quick way to look at changes.
 - Industrial pass 2: pipes are dark steel with bolted flanges (every 1.4) and support clamps (every 1.75), one insulated (banded) and one with a painted ID band per set; floor grating has real bars and holes (code glows through the holes) plus toe plates and two rails; ceiling has long light fittings, a cable tray with rungs and pipes; walls have panel seams every 1.75; cross beams are wider with a web line.
+
+## The Helm (Dec 2026)
+- `HelmWallpaperService.kt`: GLES 3.0 port of `helm.html` from the PC project (C:\Games\parallax\mech). Shaders in `assets/helm/` (scene.frag is the PC scene shader unchanged; post.frag is the PC post pass without the window-slab code). Plates are WebP copies of the PC plates.
+- Same beat sheet as the PC version (eye finds you, head rises through 7 drawings, lightning silhouette, red eye, steam, shake). Gyro tilt stands in for webcam head tracking.
+- Settings has a "Set The Helm wallpaper" button. Set on home and lock screen 19 Dec 2026.

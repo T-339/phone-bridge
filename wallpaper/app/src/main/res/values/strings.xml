@@ -3,4 +3,6 @@
     <string name="wallpaper_desc">Your picture sits behind your icons and shifts as you tilt the phone.</string>
     <string name="tunnel_name">Orange Code Tunnel</string>
     <string name="tunnel_desc">A warm orange code-rain tunnel with rare flares. It shifts as you tilt the phone.</string>
+    <string name="helm_name">The Helm</string>
+    <string name="helm_desc">An OVA mech head looks up to meet your gaze; lightning drops it into silhouette as its eye burns red. Shifts as you tilt the phone.</string>
 </resources>

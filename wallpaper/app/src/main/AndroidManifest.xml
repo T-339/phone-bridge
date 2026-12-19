@@ -41,5 +41,16 @@
             </intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper_tunnel" />
         </service>
+
+        <service
+            android:name=".HelmWallpaperService"
+            android:exported="true"
+            android:label="@string/helm_name"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper_helm" />
+        </service>
     </application>
 </manifest>

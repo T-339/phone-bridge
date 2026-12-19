@@ -84,6 +84,8 @@ class SettingsActivity : Activity() {
 
         col.addView(label(""))
         col.addView(button("2. Set picture wallpaper") { setAsWallpaper(ParallaxWallpaperService::class.java) })
+        col.addView(label("The Helm: an OVA mech head that looks up to meet you, then lightning and a red eye:"))
+        col.addView(button("Set The Helm wallpaper") { setAsWallpaper(HelmWallpaperService::class.java) })
         col.addView(label("Or the live code-rain tunnel (warm orange, with rare random flares):"))
         col.addView(button("Set code tunnel wallpaper") { setAsWallpaper(TunnelWallpaperService::class.java) })
         col.addView(button("Show me a flare (tunnel)") {
@@ -107,7 +109,7 @@ class SettingsActivity : Activity() {
 
     private fun refreshStatus() {
         val err = File(filesDir, "error.txt")
-        val errText = if (err.exists()) "\n\nLast tunnel error:\n" + err.readText().take(700) else ""
+        val errText = if (err.exists()) "\n\nLast wallpaper error:\n" + err.readText().take(700) else ""
         status.text = (if (File(filesDir, "bg.jpg").exists()) "Picture ready. Tap \"Set as wallpaper\" if you haven't yet."
         else "No picture yet.") + errText
     }
